@@ -581,7 +581,7 @@ function openAchievements(){
       var tier = rarityTier(rate);
       // Steam marks achievements below 10% global unlock rate as rare.
       // Keep the animated halo only for that rare group, not common awards.
-      var glow = rate != null && rate <= 10;
+      var glow = rate != null && rate <= 14.0;
       var glowColor = achievementRarityColor(rate);
 
       // Match Steam presentation: keep the card neutral; rarity glow belongs to the icon only.
