@@ -687,8 +687,11 @@ function achievementTrophyIcon(){
   var pixmap = null;
   try{
     pixmap = new Pixmap(32, 32);
-    var gold = Color.valueOf("f2c45e");
-    var light = Color.valueOf("ffe39a");
+    var percent = ACHIEVEMENTS.length > 0 ? Math.floor(countUnlocked() * 100 / ACHIEVEMENTS.length) : 0;
+    var medalHex = percent >= 100 ? "dce5ee" : percent >= 75 ? "ffd45e" : percent >= 50 ? "c7d0da" : percent >= 25 ? "c9874b" : "82909e";
+    var lightHex = percent >= 100 ? "ffffff" : percent >= 75 ? "fff0a8" : percent >= 50 ? "edf2f7" : percent >= 25 ? "e5ad73" : "aab5c0";
+    var gold = Color.valueOf(medalHex);
+    var light = Color.valueOf(lightHex);
     function rect(x, y, w, h, color){
       for(var px = x; px < x + w; px++){
         for(var py = y; py < y + h; py++) pixmap.set(px, py, color);
