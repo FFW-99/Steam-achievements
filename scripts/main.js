@@ -600,7 +600,7 @@ function openAchievements(){
         header.add("[white]" + bundleText("sa.subtitle", "ACHIEVEMENT COLLECTION") + "[]").right();
         dialog.cont.add(header).growX().padBottom(6).row();
 
-        var track = new Table(Tex.button);
+        var track = new Table(steamCardBackground(false));
         track.margin(2);
         var trackWidth = Math.max(120, Core.graphics.getWidth() - 100);
         var fillWidth = Math.max(2, trackWidth * percent / 100);
@@ -643,7 +643,9 @@ function openAchievements(){
 
     dialog.setFillParent(true);
     rebuild();
-    dialog.addCloseButton();
+    dialog.buttons.defaults().size(180, 46).pad(4);
+    dialog.buttons.button(bundleText("sa.close", "CLOSE"), steamFilterStyle(false), function(){ dialog.hide(); });
+    dialog.closeOnBack();
     dialog.show();
   }catch(error){
     showCopyableError("Could not open achievements window", error);
