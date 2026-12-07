@@ -91,7 +91,7 @@ var ACHIEVEMENTS = [
   ["lethal-payload","Lethal Payload","Destroy an enemy unit with a Mass Driver bullet."]
 ];
 
-var STORE_KEY = "steam-achievements.progress.v2";
+var STORE_KEY = "steam-achievements.progress.v1";
 var progress = {};
 
 function bundleText(key, fallback){
