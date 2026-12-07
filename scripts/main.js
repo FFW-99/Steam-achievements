@@ -383,41 +383,6 @@ function showCopyableError(context, error){
 }
 var steamGradientDrawable = null;
 
-function steamGradient(){
-  if(steamGradientDrawable != null) return steamGradientDrawable;
-  var pixmap = null;
-  try{
-    pixmap = new Pixmap(256, 2);
-    var left = Color.valueOf("176b9a");
-    var right = Color.valueOf("102a4b");
-    for(var x = 0; x < 256; x++){
-      var color = left.cpy().lerp(right, x / 255);
-      pixmap.set(x, 0, color);
-      pixmap.set(x, 1, color);
-    }
-    var texture = new Texture(pixmap);
-    texture.setFilter(Texture.TextureFilter.linear);
-    texture.setWrap(Texture.TextureWrap.clampToEdge);
-    steamGradientDrawable = new TextureRegionDrawable(new TextureRegion(texture));
-    return steamGradientDrawable;
-  }catch(error){
-    print("[Steam Achievements] Gradient background unavailable; using the standard UI background: " + error);
-    steamGradientDrawable = Tex.button;
-    return steamGradientDrawable;
-  }finally{
-    if(pixmap != null){
-      try{ pixmap.dispose(); }catch(ignored){}
-    }
-  }
-}
-
-var steamCardDrawable = null;
-var steamRareCardDrawable = null;
-var steamSecretDrawable = null;
-var steamTabStyleActive = null;
-var steamTabStyleIdle = null;
-var steamSearchStyle = null;
-
 function makeGradientDrawable(width, leftHex, rightHex){
   var pixmap = null;
   try{
