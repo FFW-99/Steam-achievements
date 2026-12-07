@@ -93,6 +93,8 @@ var ACHIEVEMENTS = [
 
 var STORE_KEY = "steam-achievements.progress.v1";
 var progress = {};
+var lastErrorReport = null;
+var errorCopyButtonRegistered = false;
 
 function bundleText(key, fallback){
   try{
@@ -222,46 +224,72 @@ function errorReport(context, error){
   return report;
 }
 
+function copyErrorReport(report){
+  if(report == null || String(report).length === 0) return false;
+  try{
+    Core.app.setClipboardText(String(report));
+    try{ Vars.ui.showInfo("Error report copied. Paste it into the chat."); }catch(ignored){}
+    return true;
+  }catch(copyError){
+    print("[Steam Achievements] Clipboard copy failed: " + copyError);
+    try{ Vars.ui.showInfo("Automatic copy failed. Use the Copy last error button in the main menu."); }catch(ignored){}
+    return false;
+  }
+}
+
+function registerErrorCopyButton(){
+  if(errorCopyButtonRegistered || Vars.ui == null || Vars.ui.menufrag == null) return;
+  try{
+    Vars.ui.menufrag.addButton(bundleText("sa.copy-error", "Copy last error"), Icon.copy, function(){
+      if(lastErrorReport == null){
+        Vars.ui.showInfo("There is no saved error report.");
+        return;
+      }
+      copyErrorReport(lastErrorReport);
+    });
+    errorCopyButtonRegistered = true;
+    Events.fire(new ResizeEvent());
+    print("[Steam Achievements] Error-copy menu button registered.");
+  }catch(buttonError){
+    print("[Steam Achievements] Could not register error-copy menu button: " + buttonError);
+  }
+}
+
 function showCopyableError(context, error){
   var report = errorReport(context, error);
+  lastErrorReport = report;
   print(report);
 
-  // Keep the report available even if the dialog itself cannot be created.
+  // Also add a recovery action to the main menu. It remains available if
+  // the error dialog cannot be displayed or the player closes it accidentally.
+  registerErrorCopyButton();
+
   try{
     var dialog = new BaseDialog("UI ERROR");
     dialog.setFillParent(false);
     dialog.cont.margin(10);
+    dialog.cont.add("An error occurred. Copy the report and send it here.").left().wrap().growX().pad(6).row();
 
-    dialog.cont.add("An error occurred. Press COPY ERROR and send the report.").left().wrap().growX().pad(6).row();
-
-    // A scroll pane keeps long Java/JS stack traces readable on phone screens.
     var reportTable = new Table();
     reportTable.add(report).left().wrap().growX().pad(8);
-    dialog.cont.pane(reportTable).width(Math.min(Core.graphics.getWidth() - 40, 620)).height(Math.min(Core.graphics.getHeight() * 0.55, 420)).grow().row();
+    dialog.cont.pane(reportTable)
+      .width(Math.min(Core.graphics.getWidth() - 40, 620))
+      .height(Math.min(Core.graphics.getHeight() * 0.55, 420))
+      .grow().row();
 
     dialog.buttons.defaults().size(220, 58).pad(4);
     dialog.buttons.button("COPY ERROR", function(){
-      try{
-        Core.app.setClipboardText(report);
-        dialog.hide();
-        Vars.ui.showInfo("Error report copied. Paste it into the chat.");
-      }catch(copyError){
-        print("[Steam Achievements] Clipboard copy failed: " + copyError);
-        try{
-          Vars.ui.showInfo("Automatic copy failed. The report is in the game log.");
-        }catch(ignored){}
-      }
+      if(copyErrorReport(report)) dialog.hide();
     });
     dialog.buttons.button("CLOSE", function(){ dialog.hide(); });
     dialog.closeOnBack();
     dialog.show();
   }catch(dialogError){
     print("[Steam Achievements] Could not display error report dialog: " + dialogError);
-    // Last-resort fallback: put both the original error and dialog failure in the log.
     print(errorReport("Original UI error", error));
     print(errorReport("Error-report dialog failure", dialogError));
     try{
-      Vars.ui.showInfo("Could not open the error-copy window. The full error is in the game log.");
+      Vars.ui.showInfo("The error window could not open. Return to the main menu and press Copy last error.");
     }catch(ignored){}
   }
 }
