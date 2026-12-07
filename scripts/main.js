@@ -224,8 +224,15 @@ function addMainMenuButton(){
   try{
     if(Vars.ui == null || Vars.ui.menufrag == null) return;
     Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), function(){
-      openAchievements();
+      try{
+        openAchievements();
+      }catch(error){
+        print("[Steam Achievements] Button callback failed: " + error);
+      }
     });
+    // MenuFragment builds its mobile/desktop button table on ResizeEvent.
+    // addButton() only stores the button; it does not rebuild the visible menu.
+    Events.fire(new ResizeEvent());
   }catch(error){
     print("[Steam Achievements] Could not add main menu button: " + error);
   }
