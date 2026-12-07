@@ -199,7 +199,7 @@ function buildAchievementRows(list, filter){
     var mark = isUnlocked ? "[accent]★[]" : "[gray]◇[]";
     var date = isUnlocked ? "  [gray]" + achievementDate(item[0]) + "[]" : "";
     var line = mark + "  " + (isUnlocked ? "[white]" : "[lightgray]") +
-      title + "[]   " + status + date + "\\n" + "[gray]" + description + "[]";
+      title + "[]   " + status + date + "\n" + "[gray]" + description + "[]";
     list.add(line).left().growX().wrap().pad(12).row();
     list.image().color(Pal.gray).height(1).growX().row();
     shown++;
