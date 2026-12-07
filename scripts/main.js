@@ -286,18 +286,19 @@ function showCopyableError(context, error){
     dialog.cont.margin(10);
     dialog.cont.add("An error occurred. Copy the report and send it here.").left().wrap().growX().pad(6).row();
 
-    var reportTable = new Table();
-    reportTable.add(report).left().wrap().growX().pad(8);
-    dialog.cont.pane(reportTable)
-      .width(Math.min(Core.graphics.getWidth() - 40, 620))
-      .height(Math.min(Core.graphics.getHeight() * 0.55, 420))
+    // Use Mindustry's Cons<Table> pane overload. Passing a Table instance
+    // directly is not supported consistently across Arc/Mindustry builds.
+    dialog.cont.pane(function(p){
+      p.add(report).left().top().wrap().growX().pad(8);
+    }).width(Math.max(220, Math.min(Core.graphics.getWidth() - 40, 620)))
+      .height(Math.max(140, Math.min(Core.graphics.getHeight() * 0.55, 420)))
       .grow().row();
 
     dialog.buttons.defaults().size(220, 58).pad(4);
-    dialog.buttons.button("COPY ERROR", function(){
-      if(copyErrorReport(report)) dialog.hide();
+    dialog.buttons.button(bundleText("sa.copy-error-action", "COPY ERROR"), function(){
+      copyErrorReport(report);
     });
-    dialog.buttons.button("CLOSE", function(){ dialog.hide(); });
+    dialog.buttons.button(bundleText("sa.close-error", "CLOSE"), function(){ dialog.hide(); });
     dialog.closeOnBack();
     dialog.show();
   }catch(dialogError){
