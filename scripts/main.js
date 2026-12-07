@@ -225,37 +225,46 @@ function errorReport(context, error){
 function showCopyableError(context, error){
   var report = errorReport(context, error);
   print(report);
-  try{
-    var dialog = new BaseDialog("Steam Achievements - UI ERROR");
-    var body = new Table();
-    body.add("UI ERROR: press COPY ERROR and send the copied report.").left().wrap().growX().pad(8).row();
-    body.add(report).left().wrap().growX().pad(8);
-    dialog.cont.pane(body).grow().row();
 
-    // Use Mindustry's standard icon-button overload so the action is visible
-    // and styled consistently on desktop and Android.
-    dialog.buttons.button("COPY ERROR", Icon.copy, function(){
+  // Keep the report available even if the dialog itself cannot be created.
+  try{
+    var dialog = new BaseDialog("UI ERROR");
+    dialog.setFillParent(false);
+    dialog.cont.margin(10);
+
+    dialog.cont.add("An error occurred. Press COPY ERROR and send the report.").left().wrap().growX().pad(6).row();
+
+    // A scroll pane keeps long Java/JS stack traces readable on phone screens.
+    var reportTable = new Table();
+    reportTable.add(report).left().wrap().growX().pad(8);
+    dialog.cont.pane(reportTable).width(Math.min(Core.graphics.getWidth() - 40, 620)).height(Math.min(Core.graphics.getHeight() * 0.55, 420)).grow().row();
+
+    dialog.buttons.defaults().size(220, 58).pad(4);
+    dialog.buttons.button("COPY ERROR", function(){
       try{
         Core.app.setClipboardText(report);
+        dialog.hide();
         Vars.ui.showInfo("Error report copied. Paste it into the chat.");
       }catch(copyError){
         print("[Steam Achievements] Clipboard copy failed: " + copyError);
         try{
-          Vars.ui.showInfo("Automatic copy failed. The full report was printed to the game log.");
+          Vars.ui.showInfo("Automatic copy failed. The report is in the game log.");
         }catch(ignored){}
       }
-    }).size(240, 58);
-
-    dialog.addCloseButton();
+    });
+    dialog.buttons.button("CLOSE", function(){ dialog.hide(); });
+    dialog.closeOnBack();
     dialog.show();
   }catch(dialogError){
     print("[Steam Achievements] Could not display error report dialog: " + dialogError);
+    // Last-resort fallback: put both the original error and dialog failure in the log.
+    print(errorReport("Original UI error", error));
+    print(errorReport("Error-report dialog failure", dialogError));
     try{
-      Vars.ui.showInfo("Achievements UI error: " + String(error) + ". Full details are in the game log.");
+      Vars.ui.showInfo("Could not open the error-copy window. The full error is in the game log.");
     }catch(ignored){}
   }
 }
-
 function openAchievements(){
   try{
     var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
