@@ -220,39 +220,29 @@ function openAchievements(){
   }
 }
 
+var achievementsButtonRegistered = false;
+
 function addMainMenuButton(){
+  if(achievementsButtonRegistered) return;
   try{
-    if(Core.scene == null || Core.scene.root == null) throw new Error("Scene is not ready");
+    if(Vars.ui == null || Vars.ui.menufrag == null) return;
 
-    var root = Core.scene.root;
-    var marker = "steam-achievements-menu-button";
-    if(root.find(marker) != null) return;
-
-    // Group has addChild(), not Table.table(). Add a full-screen overlay
-    // table directly to the scene root and anchor the button at bottom-right.
-    var overlay = new Table();
-    overlay.name = marker;
-    overlay.setFillParent(true);
-    overlay.bottom().right().margin(12);
-    overlay.button(bundleText("sa.menu", "Achievements"), Styles.defaultt, function(){
+    // Register through Mindustry's own MenuFragment API. Trigger.update
+    // retries until UI initialization is complete; ResizeEvent rebuilds
+    // the mobile/desktop menu after the custom button is registered.
+    Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), function(){
       try{
         openAchievements();
       }catch(error){
         print("[Steam Achievements] Button callback failed: " + error);
       }
-    }).size(170, 54);
-    overlay.visible(function(){
-      try{
-        return Vars.state != null && Vars.state.isMenu();
-      }catch(error){
-        return false;
-      }
     });
-    root.addChild(overlay);
 
-    print("[Steam Achievements] Main-menu button attached to scene.");
+    achievementsButtonRegistered = true;
+    Events.fire(new ResizeEvent());
+    print("[Steam Achievements] Main-menu button registered.");
   }catch(error){
-    print("[Steam Achievements] Could not create main-menu button: " + error);
+    print("[Steam Achievements] Main-menu button registration failed: " + error);
   }
 }
 
@@ -297,10 +287,19 @@ function installEventHooks(){
 
 loadProgress();
 
+// The menu fragment may not exist yet when scripts are evaluated.
+// Retry on the main update trigger, then rebuild the menu exactly once.
+try{
+  Events.run(Trigger.update, function(){
+    addMainMenuButton();
+  });
+}catch(error){
+  print("[Steam Achievements] Could not schedule menu button: " + error);
+}
+
 safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, function(){
   try{
     installEventHooks();
-    addMainMenuButton();
     print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " entries.");
   }catch(error){
     print("[Steam Achievements] Initialization error: " + error);
