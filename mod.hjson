@@ -1,7 +1,7 @@
 name: steam-achievements
-displayName: "[accent]Steam Achievements[]"
+displayName: "[accent]Достижения[]"
 author: FFW-99
-description: "Mindustry achievements inspired by the Steam achievement system."
-version: 0.1.0
+description: "Система достижений для Mindustry v146."
+version: 0.1.1
 minGameVersion: 146
-hidden: false
+hidden: true
