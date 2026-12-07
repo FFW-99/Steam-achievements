@@ -1,4 +1,4 @@
-// Steam Achievements for Mindustry v146
+// Достижения Mindustry v146. Прогресс хранится локально на устройстве.
 // JavaScript mod. Local progress is saved on this device.
 
 var ACHIEVEMENTS = [
@@ -131,7 +131,7 @@ function unlock(id){
 
   try{
     if(Vars.ui != null && Vars.ui.hudfrag != null){
-      Vars.ui.hudfrag.showToast("[accent]Achievement unlocked[]: " + item[1]);
+      Vars.ui.hudfrag.showToast("[accent]" + Core.bundle.get("sa.toast") + "[]: " + item[1]);
     }
   }catch(error){
     print("[Steam Achievements] Notification failed: " + error);
@@ -148,12 +148,12 @@ function countUnlocked(){
 }
 
 function openAchievements(){
-  var dialog = new BaseDialog("Achievements");
+  var dialog = new BaseDialog(Core.bundle.get("sa.menu"));
   dialog.cont.defaults().pad(5);
 
   var unlocked = countUnlocked();
   var percent = Math.floor(unlocked * 100 / ACHIEVEMENTS.length);
-  dialog.cont.add("[accent]" + unlocked + " / " + ACHIEVEMENTS.length + "[] achievements  [lightgray](" + percent + "%)[]").left().row();
+  dialog.cont.add("[accent]" + unlocked + " / " + ACHIEVEMENTS.length + "[] " + Core.bundle.get("sa.unlocked") + "  [lightgray](" + percent + "%)[]").left().row();
 
   var bar = new Table();
   bar.background = Tex.button;
@@ -164,8 +164,8 @@ function openAchievements(){
   for(var i = 0; i < ACHIEVEMENTS.length; i++){
     (function(item){
       var isUnlocked = !!progress[item[0]];
-      var title = item[3] && !isUnlocked ? "Hidden achievement" : item[1];
-      var description = item[3] && !isUnlocked ? "Details will be revealed once unlocked." : item[2];
+      var title = item[3] && !isUnlocked ? Core.bundle.get("sa.hidden") : item[1];
+      var description = item[3] && !isUnlocked ? Core.bundle.get("sa.hidden-desc") : item[2];
 
       list.table(function(row){
         row.left().defaults().pad(3);
@@ -175,20 +175,20 @@ function openAchievements(){
           info.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().row();
           info.add("[gray]" + description + "[]").left().wrap();
         }).growX().left();
-        row.add(isUnlocked ? "[accent]UNLOCKED[]" : "[gray]LOCKED[]").right();
+        row.add(isUnlocked ? "[accent]" + Core.bundle.get("sa.open") + "[]" : "[gray]" + Core.bundle.get("sa.closed") + "[]").right();
       }).growX().pad(3).row();
       list.image().color(Pal.gray).height(1).growX().pad(2).row();
     })(ACHIEVEMENTS[i]);
   }
 
   dialog.cont.pane(list).grow().scrollX(false).row();
-  dialog.addCloseButton();
+  dialog.addCloseButton(Core.bundle.get("sa.close"));
   dialog.show();
 }
 
 function addMainMenuButton(){
   try{
-    Vars.ui.menufrag.addButton("Achievements", function(){
+    Vars.ui.menufrag.addButton(Core.bundle.get("sa.menu"), function(){
       openAchievements();
     });
     // Refresh menu layout so the new button is visible on desktop and Android.
@@ -213,18 +213,8 @@ function installEventHooks(){
   // Sector completion is deliberately not guessed from a hard-coded sector ID.
   // It will be added after checking v146 campaign-sector ownership APIs.
   // Trigger is an enum in v146: use Events.run(), not Events.on().
-  Events.run(Trigger.enablePixelation, function(){ unlock("classic-mode"); });
-  Events.run(Trigger.openWiki, function(){ unlock("scholar"); });
-  Events.run(Trigger.openConsole, function(){ unlock("hackerman"); });
-  Events.run(Trigger.exclusionDeath, function(){ unlock("listened"); });
-  Events.run(Trigger.suicideBomb, function(){ unlock("kamikaze"); });
-  Events.run(Trigger.thoriumReactorOverheat, function(){ unlock("spectacular-disaster"); });
-  Events.run(Trigger.turretCool, function(){ unlock("efficiency"); });
-  Events.run(Trigger.shockwaveTowerUse, function(){ unlock("neutralized"); });
-  Events.run(Trigger.forceProjectorBreak, function(){ unlock("shields-down"); });
-  Events.run(Trigger.neoplasmReact, function(){ unlock("contamination"); });
-  Events.run(Trigger.blastGenerator, function(){ unlock("bad-idea"); });
-  Events.run(Trigger.unitCommandAttack, function(){ unlock("direct-assault"); });
+  // Не используем Trigger.*: этих перечислений нет в API v146, из-за них загрузка
+  // обработчиков прерывалась и кнопка меню не добавлялась.
 
   Events.on(UnitDrownEvent, function(){ unlock("naval-units"); });
   Events.on(PlayEvent, function(){
