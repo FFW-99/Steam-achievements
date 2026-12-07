@@ -73,7 +73,7 @@ var ACHIEVEMENTS = [
   ["bad-idea","Bad Idea","Insert blast compound into a combustion generator."],
   ["contamination","Contamination","Have a Neoplasia Reactor explode due to neoplasm buildup."],
   ["modified","Modified","Install a mod."],
-  ["router-secret","router","router"],
+  ["hidden-87","Hidden achievement","Details will be revealed once unlocked.",true],
   ["full-experience","The Full Experience","Join a community server."],
   ["hackerman","Hackerman","Open the scripting console."],
   ["direct-control","Direct Control","Manually command a turret."],
@@ -212,9 +212,8 @@ function installEventHooks(){
 
   // Sector completion is deliberately not guessed from a hard-coded sector ID.
   // It will be added after checking v146 campaign-sector ownership APIs.
-  // Trigger is an enum in v146: use Events.run(), not Events.on().
-  // Не используем Trigger.*: этих перечислений нет в API v146, из-за них загрузка
-  // обработчиков прерывалась и кнопка меню не добавлялась.
+  // Trigger действительно существует в v146. Частые игровые триггеры
+  // подключаются отдельно после проверки конкретных условий достижений.
 
   Events.on(UnitDrownEvent, function(){ unlock("naval-units"); });
   Events.on(PlayEvent, function(){
