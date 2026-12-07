@@ -340,6 +340,36 @@ function steamGradient(){
   }
 }
 
+var steamCardDrawable = null;
+
+function steamCardBackground(){
+  if(steamCardDrawable != null) return steamCardDrawable;
+  var pixmap = null;
+  try{
+    pixmap = new Pixmap(128, 2);
+    var left = Color.valueOf("26313d");
+    var right = Color.valueOf("1b2530");
+    for(var x = 0; x < 128; x++){
+      var color = left.cpy().lerp(right, x / 127);
+      pixmap.set(x, 0, color);
+      pixmap.set(x, 1, color);
+    }
+    var texture = new Texture(pixmap);
+    texture.setFilter(Texture.TextureFilter.linear);
+    texture.setWrap(Texture.TextureWrap.clampToEdge);
+    steamCardDrawable = new TextureRegionDrawable(new TextureRegion(texture));
+    return steamCardDrawable;
+  }catch(error){
+    print("[Steam Achievements] Card background unavailable; using the standard UI background: " + error);
+    steamCardDrawable = Tex.button;
+    return steamCardDrawable;
+  }finally{
+    if(pixmap != null){
+      try{ pixmap.dispose(); }catch(ignored){}
+    }
+  }
+}
+
 function openAchievements(){
   try{
     var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
@@ -352,11 +382,11 @@ function openAchievements(){
       var description = hidden ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
       var status = isUnlocked ? bundleText("sa.status-unlocked", "UNLOCKED") : bundleText("sa.status-locked", "LOCKED");
 
-      var card = new Table(Tex.button);
+      var card = new Table(steamCardBackground());
       card.margin(9);
       card.defaults().pad(3);
 
-      var iconCell = card.image(isUnlocked ? Icon.ok : Icon.lock).size(38).padRight(10);
+      card.image(isUnlocked ? Icon.ok : Icon.lock).size(38).color(isUnlocked ? Pal.accent : Pal.gray).padRight(10);
       var info = new Table();
       info.left();
       info.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().growX().row();
@@ -435,7 +465,7 @@ function openAchievements(){
           shown++;
         }
         if(shown === 0){
-          var empty = new Table(Tex.button);
+          var empty = new Table(steamCardBackground());
           empty.margin(18);
           empty.add("[lightgray]" + bundleText("sa.empty", "No achievements in this view.") + "[]").center();
           list.add(empty).growX().pad(8).row();
