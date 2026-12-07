@@ -516,10 +516,11 @@ function steamFilterStyle(active){
 
 function achievementRarityColor(value){
   if(value == null) return Color.valueOf("73869a");
-  if(value <= 1) return Color.valueOf("ffca69");
+  if(value <= 1) return Color.valueOf("ffd36b");
+  if(value <= 2.5) return Color.valueOf("ff9868");
   if(value <= 5) return Color.valueOf("c18cff");
-  if(value <= 15) return Color.valueOf("65aaff");
-  if(value <= 25) return Color.valueOf("55c6bd");
+  if(value <= 10) return Color.valueOf("65aaff");
+  if(value <= 15) return Color.valueOf("55c6bd");
   if(value <= 50) return Color.valueOf("8295a7");
   return Color.valueOf("b2bbc4");
 }
@@ -616,7 +617,7 @@ function openAchievements(){
 
         var unlocked = countUnlocked();
         var total = ACHIEVEMENTS.length;
-        var percent = Math.floor(unlocked * 100 / total);
+        var percent = Math.round(unlocked * 100 / total);
 
         var header = new Table(steamGradient());
         header.margin(16);
@@ -641,10 +642,11 @@ function openAchievements(){
         var searchBar = new Table(steamCardBackground(false));
         searchBar.margin(5);
         searchBar.image(Icon.zoom).size(22).color(Color.valueOf("8fa6ba")).padLeft(7).padRight(5);
-        searchBar.field(searchQuery, steamSearchFieldStyle(), function(value){
+        var searchField = searchBar.field(searchQuery, steamSearchFieldStyle(), function(value){
           searchQuery = String(value).toLowerCase().trim();
           renderList();
-        }).growX().height(42).padRight(8);
+        }).growX().height(42).padRight(8).get();
+        searchField.setMessageText(bundleText("sa.search-label", "Search achievements..."));
         dialog.cont.add(searchBar).growX().padTop(7).row();
 
         var filters = new Table();
