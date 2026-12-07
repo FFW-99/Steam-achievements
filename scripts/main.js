@@ -228,23 +228,31 @@ function showCopyableError(context, error){
   try{
     var dialog = new BaseDialog("Steam Achievements - UI ERROR");
     var body = new Table();
-    body.add("An error occurred. Press COPY ERROR and send the copied text.").left().wrap().growX().pad(8).row();
+    body.add("UI ERROR: press COPY ERROR and send the copied report.").left().wrap().growX().pad(8).row();
     body.add(report).left().wrap().growX().pad(8);
-    dialog.cont.pane(body).width(680).maxHeight(420).grow().row();
-    dialog.buttons.button("COPY ERROR", function(){
+    dialog.cont.pane(body).grow().row();
+
+    // Use Mindustry's standard icon-button overload so the action is visible
+    // and styled consistently on desktop and Android.
+    dialog.buttons.button("COPY ERROR", Icon.copy, function(){
       try{
         Core.app.setClipboardText(report);
-        Vars.ui.showInfo("Error report copied to clipboard.");
+        Vars.ui.showInfo("Error report copied. Paste it into the chat.");
       }catch(copyError){
         print("[Steam Achievements] Clipboard copy failed: " + copyError);
-        try{ Vars.ui.showInfo("Could not copy automatically. Check the game log."); }catch(ignored){}
+        try{
+          Vars.ui.showInfo("Automatic copy failed. The full report was printed to the game log.");
+        }catch(ignored){}
       }
-    }).size(220, 54);
+    }).size(240, 58);
+
     dialog.addCloseButton();
     dialog.show();
   }catch(dialogError){
     print("[Steam Achievements] Could not display error report dialog: " + dialogError);
-    try{ Vars.ui.showInfo("Achievements UI error: " + String(error) + "\nSee the game log for details."); }catch(ignored){}
+    try{
+      Vars.ui.showInfo("Achievements UI error: " + String(error) + ". Full details are in the game log.");
+    }catch(ignored){}
   }
 }
 
