@@ -231,7 +231,7 @@ function showCopyableError(context, error){
     body.add("An error occurred. Press COPY ERROR and send the copied text.").left().wrap().growX().pad(8).row();
     body.add(report).left().wrap().growX().pad(8);
     dialog.cont.pane(body).width(680).maxHeight(420).grow().row();
-    dialog.buttons.button("COPY ERROR", Icon.copy, function(){
+    dialog.buttons.button("COPY ERROR", function(){
       try{
         Core.app.setClipboardText(report);
         Vars.ui.showInfo("Error report copied to clipboard.");
