@@ -327,12 +327,11 @@ function openAchievements(){
       for(var p = 0; p < 20; p++) progressText += p < filled ? "[accent]#[]" : "[gray]-[]";
       dialog.cont.add(progressText).left().pad(5).row();
       dialog.cont.image().color(Pal.gray).height(1).growX().pad(5).row();
-      dialog.cont.table(function(t){
-        t.defaults().pad(3);
-        t.button(bundleText("sa.filter-all", "ALL"), Styles.togglet, function(){ activeFilter = "all"; rebuild(); }).size(92, 42).checked(activeFilter === "all");
-        t.button(bundleText("sa.filter-unlocked", "UNLOCKED"), Styles.togglet, function(){ activeFilter = "unlocked"; rebuild(); }).size(112, 42).checked(activeFilter === "unlocked");
-        t.button(bundleText("sa.filter-locked", "LOCKED"), Styles.togglet, function(){ activeFilter = "locked"; rebuild(); }).size(100, 42).checked(activeFilter === "locked");
-      }).growX().row();
+      // Avoid Rhino overload ambiguity for Table.table(Cons) vs table(Drawable).
+      // Add filter buttons directly to the dialog table in one row instead.
+      dialog.cont.button(bundleText("sa.filter-all", "ALL"), Styles.togglet, function(){ activeFilter = "all"; rebuild(); }).size(92, 42).pad(3).checked(activeFilter === "all");
+      dialog.cont.button(bundleText("sa.filter-unlocked", "UNLOCKED"), Styles.togglet, function(){ activeFilter = "unlocked"; rebuild(); }).size(112, 42).pad(3).checked(activeFilter === "unlocked");
+      dialog.cont.button(bundleText("sa.filter-locked", "LOCKED"), Styles.togglet, function(){ activeFilter = "locked"; rebuild(); }).size(100, 42).pad(3).checked(activeFilter === "locked").row();
       var list = new Table();
       buildAchievementRows(list, activeFilter);
       dialog.cont.pane(list).grow().scrollX(false).row();
