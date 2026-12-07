@@ -230,12 +230,11 @@ function addMainMenuButton(){
     // Register through Mindustry's own MenuFragment API. Trigger.update
     // retries until UI initialization is complete; ResizeEvent rebuilds
     // the mobile/desktop menu after the custom button is registered.
-    Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), function(){
-      try{
-        openAchievements();
-      }catch(error){
-        print("[Steam Achievements] Button callback failed: " + error);
-      }
+    // Use the icon overload so Android creates the same fully styled
+    // MobileButton as the built-in menu entries (not a text-only/no-style item).
+    Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), Icon.book, function(){
+      print("[Steam Achievements] Achievements button pressed.");
+      openAchievements();
     });
 
     achievementsButtonRegistered = true;
