@@ -310,37 +310,134 @@ function showCopyableError(context, error){
     }catch(ignored){}
   }
 }
+var steamGradientDrawable = null;
+
+function steamGradient(){
+  if(steamGradientDrawable != null) return steamGradientDrawable;
+  var pixmap = new Pixmap(256, 2);
+  var left = Color.valueOf("176b9a");
+  var right = Color.valueOf("102a4b");
+  for(var x = 0; x < 256; x++){
+    var color = left.cpy().lerp(right, x / 255);
+    pixmap.set(x, 0, color);
+    pixmap.set(x, 1, color);
+  }
+  var texture = new Texture(pixmap);
+  texture.setFilter(Texture.TextureFilter.linear);
+  texture.setWrap(Texture.TextureWrap.clampToEdge);
+  pixmap.dispose();
+  steamGradientDrawable = new TextureRegionDrawable(new TextureRegion(texture));
+  return steamGradientDrawable;
+}
+
 function openAchievements(){
   try{
     var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
     var activeFilter = "all";
+
+    function addAchievementCard(parent, item){
+      var isUnlocked = !!progress[item[0]];
+      var hidden = !!item[3] && !isUnlocked;
+      var title = hidden ? bundleText("sa.hidden", "Hidden achievement") : item[1];
+      var description = hidden ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
+      var status = isUnlocked ? bundleText("sa.status-unlocked", "UNLOCKED") : bundleText("sa.status-locked", "LOCKED");
+
+      var card = new Table(Tex.button);
+      card.margin(9);
+      card.defaults().pad(3);
+
+      var iconCell = card.image(isUnlocked ? Icon.ok : Icon.lock).size(38).padRight(10);
+      var info = new Table();
+      info.left();
+      info.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().growX().row();
+      info.add("[gray]" + description + "[]").left().growX().wrap().row();
+      card.add(info).growX().left();
+
+      var right = new Table();
+      right.right();
+      right.add((isUnlocked ? "[accent]" : "[gray]") + status + "[]").right().row();
+      if(isUnlocked){
+        right.add("[lightgray]" + achievementDate(item[0]) + "[]").right().row();
+      }
+      card.add(right).width(112).right();
+
+      parent.add(card).growX().pad(4).row();
+    }
+
     function rebuild(){
       try{
-      dialog.cont.clearChildren();
-      dialog.cont.defaults().pad(4);
-      var unlocked = countUnlocked(), total = ACHIEVEMENTS.length;
-      var percent = Math.floor(unlocked * 100 / total);
-      dialog.cont.add("[accent]" + bundleText("sa.header", "MINDUSTRY  /  ACHIEVEMENTS") + "[]").left().growX().pad(10).row();
-      dialog.cont.add("[white]" + unlocked + "[] [gray]/ " + total + "  •  " +
-        percent + "% " + bundleText("sa.unlocked", "unlocked") + "[]").left().pad(5).row();
-      var progressText = "", filled = Math.floor(percent / 5);
-      for(var p = 0; p < 20; p++) progressText += p < filled ? "[accent]#[]" : "[gray]-[]";
-      dialog.cont.add(progressText).left().pad(5).row();
-      dialog.cont.image().color(Pal.gray).height(1).growX().pad(5).row();
-      // Add filter buttons directly to the parent Table; avoid ambiguous
-      // Java overload resolution and use label color to mark the active filter.
-      dialog.cont.button((activeFilter === "all" ? "[accent]" : "[white]") + bundleText("sa.filter-all", "ALL") + "[]", Styles.togglet, function(){ activeFilter = "all"; rebuild(); }).size(92, 42).pad(3);
-      dialog.cont.button((activeFilter === "unlocked" ? "[accent]" : "[white]") + bundleText("sa.filter-unlocked", "UNLOCKED") + "[]", Styles.togglet, function(){ activeFilter = "unlocked"; rebuild(); }).size(112, 42).pad(3);
-      dialog.cont.button((activeFilter === "locked" ? "[accent]" : "[white]") + bundleText("sa.filter-locked", "LOCKED") + "[]", Styles.togglet, function(){ activeFilter = "locked"; rebuild(); }).size(100, 42).pad(3).row();
-      dialog.cont.row();
-      var list = new Table();
-      buildAchievementRows(list, activeFilter);
-      dialog.cont.pane(list).grow().scrollX(false).row();
+        dialog.cont.clearChildren();
+        dialog.cont.margin(10);
+        dialog.cont.defaults().pad(4);
+
+        var unlocked = countUnlocked();
+        var total = ACHIEVEMENTS.length;
+        var percent = Math.floor(unlocked * 100 / total);
+
+        // Steam-like blue gradient banner.
+        var header = new Table(steamGradient());
+        header.margin(16);
+        header.add("[white]MINDUSTRY  /  ACHIEVEMENTS[]").left().growX();
+        header.add("[white]" + unlocked + " / " + total + "[]").right();
+        header.row();
+        header.add("[lightgray]" + percent + "% " + bundleText("sa.unlocked", "unlocked") + "[]").left().growX();
+        header.add("[white]STEAM-STYLE COLLECTION[]").right();
+        dialog.cont.add(header).growX().padBottom(6).row();
+
+        // Progress track with a blue gradient fill.
+        var track = new Table(Tex.button);
+        track.margin(2);
+        var trackWidth = Math.max(120, Core.graphics.getWidth() - 100);
+        var fillWidth = Math.max(2, trackWidth * percent / 100);
+        var fill = new Table(steamGradient());
+        fill.add("").height(9).growX();
+        track.add(fill).width(fillWidth).height(11).left();
+        track.add().growX();
+        dialog.cont.add(track).growX().height(13).padLeft(8).padRight(8).row();
+
+        // Filter tabs.
+        var filters = new Table();
+        filters.defaults().height(42).pad(3);
+        filters.button((activeFilter === "all" ? "[accent]" : "[white]") + bundleText("sa.filter-all", "ALL") + "[]", Styles.flatTogglet, function(){
+          activeFilter = "all";
+          rebuild();
+        }).growX();
+        filters.button((activeFilter === "unlocked" ? "[accent]" : "[white]") + bundleText("sa.filter-unlocked", "UNLOCKED") + "[]", Styles.flatTogglet, function(){
+          activeFilter = "unlocked";
+          rebuild();
+        }).growX();
+        filters.button((activeFilter === "locked" ? "[accent]" : "[white]") + bundleText("sa.filter-locked", "LOCKED") + "[]", Styles.flatTogglet, function(){
+          activeFilter = "locked";
+          rebuild();
+        }).growX();
+        dialog.cont.add(filters).growX().padTop(5).padBottom(5).row();
+
+        var list = new Table();
+        list.left();
+        var ordered = orderedAchievements();
+        var shown = 0;
+        for(var i = 0; i < ordered.length; i++){
+          var item = ordered[i];
+          var isUnlocked = !!progress[item[0]];
+          if(activeFilter === "unlocked" && !isUnlocked) continue;
+          if(activeFilter === "locked" && isUnlocked) continue;
+          addAchievementCard(list, item);
+          shown++;
+        }
+        if(shown === 0){
+          var empty = new Table(Tex.button);
+          empty.margin(18);
+          empty.add("[lightgray]" + bundleText("sa.empty", "No achievements in this view.") + "[]").center();
+          list.add(empty).growX().pad(8).row();
+        }
+        dialog.cont.pane(list).grow().scrollX(false).row();
       }catch(error){
         try{ dialog.hide(); }catch(ignored){}
         showCopyableError("Achievements window UI failed while rebuilding", error);
       }
     }
+
+    dialog.setFillParent(true);
     rebuild();
     dialog.addCloseButton();
     dialog.show();
