@@ -1,5 +1,5 @@
-// Достижения Mindustry v146. Прогресс хранится локально на устройстве.
-// JavaScript mod. Local progress is saved on this device.
+// Mindustry v146 — Android-first, defensive implementation.
+// Progress is stored locally. Each event hook is registered independently.
 
 var ACHIEVEMENTS = [
   ["scrapper","Scrapper","Destroy 1,000 enemy units."],
@@ -91,18 +91,28 @@ var ACHIEVEMENTS = [
   ["lethal-payload","Lethal Payload","Destroy an enemy unit with a Mass Driver bullet."]
 ];
 
-var STORE_KEY = "steam-achievements.progress.v1";
+var STORE_KEY = "steam-achievements.progress.v2";
 var progress = {};
-var counters = {};
+
+function bundleText(key, fallback){
+  try{
+    var value = Core.bundle.get(key);
+    if(value == null || String(value) === key) return fallback;
+    return String(value);
+  }catch(error){
+    return fallback;
+  }
+}
 
 function loadProgress(){
   try{
-    var raw = Core.settings.getString(STORE_KEY, "{}");
-    progress = JSON.parse(raw);
-    if(!progress || typeof progress !== "object") progress = {};
+    var raw = String(Core.settings.getString(STORE_KEY, "{}"));
+    var parsed = JSON.parse(raw);
+    if(parsed && typeof parsed === "object" && !Array.isArray(parsed)) progress = parsed;
+    else progress = {};
   }catch(error){
     progress = {};
-    print("[Steam Achievements] Could not read saved progress: " + error);
+    print("[Steam Achievements] Save data could not be read: " + error);
   }
 }
 
@@ -126,16 +136,17 @@ function unlock(id){
   var item = findAchievement(id);
   if(item == null || progress[id]) return false;
 
-  progress[id] = Date.now();
+  var stamp = new Date().getTime();
+  // Ensure two unlocks in the same millisecond still have a deterministic order.
+  if(typeof progress.__lastUnlockTime === "number" && stamp <= progress.__lastUnlockTime){
+    stamp = progress.__lastUnlockTime + 1;
+  }
+  progress[id] = stamp;
+  progress.__lastUnlockTime = stamp;
   saveProgress();
 
-  try{
-    if(Vars.ui != null && Vars.ui.hudfrag != null){
-      Vars.ui.hudfrag.showToast("[accent]" + Core.bundle.get("sa.toast") + "[]: " + item[1]);
-    }
-  }catch(error){
-    print("[Steam Achievements] Notification failed: " + error);
-  }
+  // Do not stack HUD toasts: Android can replace one toast with the next.
+  // The achievement is recorded immediately and appears at the top of the list.
   return true;
 }
 
@@ -147,93 +158,126 @@ function countUnlocked(){
   return total;
 }
 
-function openAchievements(){
-  var dialog = new BaseDialog(Core.bundle.get("sa.menu"));
-  dialog.cont.defaults().pad(5);
-
-  var unlocked = countUnlocked();
-  var percent = Math.floor(unlocked * 100 / ACHIEVEMENTS.length);
-  dialog.cont.add("[accent]" + unlocked + " / " + ACHIEVEMENTS.length + "[] " + Core.bundle.get("sa.unlocked") + "  [lightgray](" + percent + "%)[]").left().row();
-
-  var bar = new Table();
-  bar.background = Tex.button;
-  bar.add("[accent]" + percent + "%[]").left().pad(4);
-  dialog.cont.add(bar).growX().height(30).row();
-
-  var list = new Table();
+function orderedAchievements(){
+  var unlocked = [];
+  var locked = [];
   for(var i = 0; i < ACHIEVEMENTS.length; i++){
-    (function(item){
-      var isUnlocked = !!progress[item[0]];
-      var title = item[3] && !isUnlocked ? Core.bundle.get("sa.hidden") : item[1];
-      var description = item[3] && !isUnlocked ? Core.bundle.get("sa.hidden-desc") : item[2];
-
-      list.table(function(row){
-        row.left().defaults().pad(3);
-        row.add(isUnlocked ? "[accent]✓[]" : "[gray]🔒[]").width(28);
-        row.table(function(info){
-          info.left();
-          info.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().row();
-          info.add("[gray]" + description + "[]").left().wrap();
-        }).growX().left();
-        row.add(isUnlocked ? "[accent]" + Core.bundle.get("sa.open") + "[]" : "[gray]" + Core.bundle.get("sa.closed") + "[]").right();
-      }).growX().pad(3).row();
-      list.image().color(Pal.gray).height(1).growX().pad(2).row();
-    })(ACHIEVEMENTS[i]);
+    var item = ACHIEVEMENTS[i];
+    if(progress[item[0]]) unlocked.push({item:item, time:Number(progress[item[0]]) || 0, order:i});
+    else locked.push({item:item, order:i});
   }
+  unlocked.sort(function(a,b){
+    if(a.time !== b.time) return b.time - a.time;
+    return b.order - a.order;
+  });
+  var result = [];
+  for(var j = 0; j < unlocked.length; j++) result.push(unlocked[j].item);
+  for(var k = 0; k < locked.length; k++) result.push(locked[k].item);
+  return result;
+}
 
-  dialog.cont.pane(list).grow().scrollX(false).row();
-  dialog.addCloseButton();
-  dialog.show();
+function openAchievements(){
+  try{
+    var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
+    dialog.cont.defaults().pad(4);
+
+    var unlocked = countUnlocked();
+    var percent = Math.floor(unlocked * 100 / ACHIEVEMENTS.length);
+    dialog.cont.add(unlocked + " / " + ACHIEVEMENTS.length + " " +
+      bundleText("sa.unlocked", "unlocked") + " (" + percent + "%)").left().growX().row();
+
+    // Plain text progress indicator avoids custom drawing/layout code on mobile.
+    dialog.cont.add(percent + "%").left().growX().padBottom(6).row();
+
+    var list = new Table();
+    var ordered = orderedAchievements();
+
+    for(var i = 0; i < ordered.length; i++){
+      (function(item){
+        var isUnlocked = !!progress[item[0]];
+        var title = item[3] && !isUnlocked ? bundleText("sa.hidden", "Hidden achievement") : item[1];
+        var description = item[3] && !isUnlocked ?
+          bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
+
+        list.table(function(row){
+          row.left();
+          row.add(isUnlocked ? "[accent]✓[]" : "[gray]•[]").width(24).left();
+          row.table(function(info){
+            info.left();
+            info.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().growX().row();
+            info.add("[gray]" + description + "[]").left().growX().wrap();
+          }).growX().left();
+        }).growX().pad(4).row();
+        list.image().color(Pal.gray).height(1).growX().row();
+      })(ordered[i]);
+    }
+
+    dialog.cont.pane(list).grow().scrollX(false).row();
+    dialog.addCloseButton();
+    dialog.show();
+  }catch(error){
+    print("[Steam Achievements] Could not open achievements window: " + error);
+  }
 }
 
 function addMainMenuButton(){
   try{
-    Vars.ui.menufrag.addButton(Core.bundle.get("sa.menu"), function(){
+    if(Vars.ui == null || Vars.ui.menufrag == null) return;
+    Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), function(){
       openAchievements();
     });
-    // Refresh menu layout so the new button is visible on desktop and Android.
-    Events.fire(new ResizeEvent());
   }catch(error){
     print("[Steam Achievements] Could not add main menu button: " + error);
   }
 }
 
+function safeEvent(eventType, handler, name){
+  if(eventType == null) return;
+  try{
+    Events.on(eventType, handler);
+  }catch(error){
+    print("[Steam Achievements] Event hook skipped (" + name + "): " + error);
+  }
+}
+
 function installEventHooks(){
-  // The following events are available in the Mindustry event system.
-  Events.on(ResearchEvent, function(event){
-    if(event != null && event.content != null){
+  // Every hook is isolated: one unsupported event cannot stop the others.
+  safeEvent(typeof ResearchEvent !== "undefined" ? ResearchEvent : null, function(event){
+    try{
+      if(event == null || event.content == null) return;
       var name = String(event.content.name).toLowerCase();
       if(name === "router") unlock("grave-mistake");
       if(name === "titanium") unlock("material-i");
       if(name === "thorium") unlock("material-ii");
       if(name === "micro-processor" || name === "microprocessor") unlock("manual");
-    }
-  });
+    }catch(error){ print("[Steam Achievements] Research handler: " + error); }
+  }, "ResearchEvent");
 
-  // Sector completion is deliberately not guessed from a hard-coded sector ID.
-  // It will be added after checking v146 campaign-sector ownership APIs.
-  // Trigger действительно существует в v146. Частые игровые триггеры
-  // подключаются отдельно после проверки конкретных условий достижений.
+  safeEvent(typeof UnitDrownEvent !== "undefined" ? UnitDrownEvent : null, function(){
+    unlock("naval-units");
+  }, "UnitDrownEvent");
 
-  Events.on(UnitDrownEvent, function(){ unlock("naval-units"); });
-  Events.on(PlayEvent, function(){
-    // Recheck the current wave when a saved campaign is opened.
+  safeEvent(typeof PlayEvent !== "undefined" ? PlayEvent : null, function(){
     try{
       if(Vars.state != null && Vars.state.rules != null && Vars.state.rules.wave >= 100) unlock("tenacious");
     }catch(error){}
-  });
-  Events.on(WaveEvent, function(){
+  }, "PlayEvent");
+
+  safeEvent(typeof WaveEvent !== "undefined" ? WaveEvent : null, function(){
     try{
       if(Vars.state != null && Vars.state.rules != null && Vars.state.rules.wave >= 100) unlock("tenacious");
     }catch(error){}
-  });
+  }, "WaveEvent");
 }
 
 loadProgress();
 
-Events.on(ClientLoadEvent, function(){
-  installEventHooks();
-  addMainMenuButton();
-  unlock("modified");
-  print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " achievement entries.");
-});
+safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, function(){
+  try{
+    installEventHooks();
+    addMainMenuButton();
+    print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " entries.");
+  }catch(error){
+    print("[Steam Achievements] Initialization error: " + error);
+  }
+}, "ClientLoadEvent");
