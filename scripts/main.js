@@ -85,7 +85,7 @@ var ACHIEVEMENTS = [
   ["cleanup","Cleanup","Break 100 boulders."],
   ["global-sweep","The Global Sweep","Break 10,000 boulders."],
   ["neutralized","Neutralized","Use a Shockwave Tower to absorb incoming bullets."],
-  ["unfortunately","Unfortunately,","Use the :alphachan: emoji in multiplayer chat.",true],
+  ["unfortunately","Unfortunately,","Use the :alphachan: emoji in multiplayer chat. Or don't, it's your choice.",true],
   ["erekir-completion","Erekir Completion","Capture the final sector on Erekir."],
   ["serpulo-completion","Serpulo Completion","Capture the final sector on Serpulo."],
   ["lethal-payload","Lethal Payload","Destroy an enemy unit with a Mass Driver bullet."]
