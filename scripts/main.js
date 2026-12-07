@@ -183,33 +183,26 @@ function openAchievements(){
 
     var unlocked = countUnlocked();
     var percent = Math.floor(unlocked * 100 / ACHIEVEMENTS.length);
-    dialog.cont.add(unlocked + " / " + ACHIEVEMENTS.length + " " +
-      bundleText("sa.unlocked", "unlocked") + " (" + percent + "%)").left().growX().row();
-
-    // Plain text progress indicator avoids custom drawing/layout code on mobile.
-    dialog.cont.add(percent + "%").left().growX().padBottom(6).row();
+    dialog.cont.add("[accent]" + unlocked + " / " + ACHIEVEMENTS.length + "[]  " +
+      bundleText("sa.unlocked", "unlocked") + "  (" + percent + "%)").left().growX().pad(8).row();
 
     var list = new Table();
     var ordered = orderedAchievements();
 
     for(var i = 0; i < ordered.length; i++){
-      (function(item){
-        var isUnlocked = !!progress[item[0]];
-        var title = item[3] && !isUnlocked ? bundleText("sa.hidden", "Hidden achievement") : item[1];
-        var description = item[3] && !isUnlocked ?
-          bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
+      var item = ordered[i];
+      var isUnlocked = !!progress[item[0]];
+      var title = item[3] && !isUnlocked ? bundleText("sa.hidden", "Hidden achievement") : item[1];
+      var description = item[3] && !isUnlocked ?
+        bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
 
-        list.table(function(row){
-          row.left();
-          row.add(isUnlocked ? "[accent]✓[]" : "[gray]•[]").width(24).left();
-          row.table(function(info){
-            info.left();
-            info.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().growX().row();
-            info.add("[gray]" + description + "[]").left().growX().wrap();
-          }).growX().left();
-        }).growX().pad(4).row();
-        list.image().color(Pal.gray).height(1).growX().row();
-      })(ordered[i]);
+      // A single native label per row: avoids nested Scene2D tables that
+      // caused touch/layout failures on some Android screen sizes.
+      var line = (isUnlocked ? "[accent]✓  " : "[gray]🔒  ") +
+        (isUnlocked ? "[white]" : "[lightgray]") + title + "[]\\n" +
+        "[gray]" + description + "[]";
+      list.add(line).left().growX().wrap().pad(9).row();
+      list.image().color(Pal.gray).height(1).growX().row();
     }
 
     dialog.cont.pane(list).grow().scrollX(false).row();
@@ -217,6 +210,9 @@ function openAchievements(){
     dialog.show();
   }catch(error){
     print("[Steam Achievements] Could not open achievements window: " + error);
+    try{
+      Vars.ui.showInfo("Achievements UI error: " + error);
+    }catch(ignored){}
   }
 }
 
