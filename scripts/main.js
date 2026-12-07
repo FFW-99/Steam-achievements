@@ -484,6 +484,25 @@ function steamFilterStyle(active){
   return style;
 }
 
+
+var steamIconGlowDrawables = {};
+function steamIconGlowBackground(tier){
+  if(steamIconGlowDrawables[tier] != null) return steamIconGlowDrawables[tier];
+  var color = "52677d";
+  if(tier === "mythic") color = "8c6a2d";
+  else if(tier === "legendary") color = "99512f";
+  else if(tier === "epic") color = "704aa0";
+  else if(tier === "rare") color = "3474a8";
+  else if(tier === "uncommon") color = "318d83";
+  try{
+    // The rarity treatment is confined to the icon tile, not the achievement card.
+    steamIconGlowDrawables[tier] = makeGradientDrawable(96, color, "182431");
+  }catch(error){
+    steamIconGlowDrawables[tier] = steamCardBackground(false);
+  }
+  return steamIconGlowDrawables[tier];
+}
+
 function achievementRarityColor(value){
   if(value == null) return Color.valueOf("73869a");
   if(value <= 1) return Color.valueOf("ffd36b");
@@ -519,12 +538,10 @@ function openAchievements(){
       var glow = tier !== "normal";
       var glowColor = achievementRarityColor(rate);
 
-      var card = new Table(steamCardBackground(rate));
+      // Match Steam presentation: keep the card neutral; rarity glow belongs to the icon only.
+      var card = new Table(steamCardBackground(false));
       card.margin(7);
       card.defaults().pad(3);
-
-      // Rarer achievements receive stronger color accents and a tiered gradient panel.
-      if(glow) card.image().color(glowColor).width(tier === "mythic" || tier === "legendary" ? 5 : 3).growY().padRight(6);
 
       if(hidden){
         var secretBadge = new Table(steamSecretBackground());
@@ -532,7 +549,9 @@ function openAchievements(){
         secretBadge.add("[white]?[]").center();
         card.add(secretBadge).size(48, 48).padRight(10);
       }else{
-        card.image(achievementSprite(item[0])).size(48).color(isUnlocked ? (glow ? glowColor : Color.white) : Color.valueOf("8d9aa7")).padRight(10);
+        var iconFrame = new Table(glow ? steamIconGlowBackground(tier) : steamCardBackground(false));
+        iconFrame.image(achievementSprite(item[0])).size(40).color(isUnlocked ? Color.white : Color.valueOf("8d9aa7"));
+        card.add(iconFrame).size(56, 56).padRight(10);
       }
 
       var info = new Table();
