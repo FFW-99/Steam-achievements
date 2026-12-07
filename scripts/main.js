@@ -91,6 +91,77 @@ var ACHIEVEMENTS = [
   ["lethal-payload","Lethal Payload","Destroy an enemy unit with a Mass Driver bullet."]
 ];
 
+// Steam global unlock rates, observed 2026-12-06/07.
+// Hidden achievements are intentionally left null: public sources do not map
+// their hidden-rate rows to the mod's internal achievement IDs.
+var ACHIEVEMENT_RARITY = {
+  "grave-mistake":74.7, "direct-assault":45.3, "efficiency":44.6,
+  "slayer":42.7, "create":37.9, "scrapper":37.2, "material-i":36.4,
+  "cleanup":33.7, "production-i":33.4, "blitz":33.3, "mending":32.7,
+  "manual":31.5, "it-begins":30.4, "terrain-boost":28.6, "head-start":28.5,
+  "overload":28.4, "raze":27.2, "material-ii":24.4, "incinerate":23.4,
+  "direct-control":22.7, "legions":19.1, "flock":18.9, "hovercraft":17.9,
+  "liftoff":17.5, "small-empire":16.8, "classic-mode":15.3, "swarm":15.1,
+  "core-rain":14.4, "high-capacity":14.1, "modified":14.0, "ignition":12.2,
+  "endless-shipments":11.9, "conqueror":11.7, "browser":11.7, "blackout":10.6,
+  "overdrive":9.5, "lone-guardian":9.3, "tenacious":8.6, "full-experience":8.4,
+  "production-ii":8.1, "airborne":7.9, "invulnerable":7.3, "kamikaze":6.6,
+  "architect":6.1, "loadout":5.8, "deflection":5.6, "escalation":5.6,
+  "shields-down":5.6, "power-surge":4.6, "collector":4.4, "serpulo-completion":4.1,
+  "scholar":3.9, "researcher":3.8, "brittle":3.5, "distribution":3.5,
+  "roboticist":3.4, "vengeance":2.9, "hackerman":2.6, "outbreak":2.2,
+  "erekir-completion":2.1, "behind-enemy-lines":2.1, "purge":1.8, "airlift":1.8,
+  "stockpile":1.7, "neutralized":1.5, "mapper":1.3, "creator":1.3,
+  "contamination":1.3, "global-sweep":1.0, "crowd":0.8, "serpulo-mastery":0.8,
+  "champion":0.7, "global-domination":0.6, "erekir-mastery":0.6,
+  "against-all-odds":0.5, "designer":0.4, "lethal-payload":0.4
+};
+
+var ACHIEVEMENT_SPRITES = {
+  "scrapper":"dagger", "purge":"eclipse", "conqueror":"core-shard",
+  "champion":"poly", "blitz":"core-shard", "core-rain":"launch-pad",
+  "tenacious":"wave", "researcher":"logic-processor", "overload":"shock-mine",
+  "deflection":"force-projector", "grave-mistake":"router", "create":"builder",
+  "raze":"duo", "spectacular-disaster":"thorium-reactor", "mapper":"logic-display",
+  "browser":"world-processor", "creator":"logic-display", "slayer":"dagger",
+  "material-ii":"thorium", "material-i":"titanium", "kamikaze":"blast-compound",
+  "direct-assault":"command-center", "swarm":"dagger", "legions":"ground-factory",
+  "listened":"core-shard", "naval-units":"risso", "collector":"core-nucleus",
+  "crowd":"router", "invulnerable":"meltdown", "liftoff":"launch-pad",
+  "heresy":"router", "lone-guardian":"core-shard", "incinerate":"pyratite",
+  "efficiency":"water", "classic-mode":"logic-display", "scholar":"micro-processor",
+  "head-start":"core-shard", "ignition":"impact-reactor", "endless-shipments":"mass-driver",
+  "it-begins":"ground-factory", "flock":"poly", "roboticist":"unit-factory",
+  "escalation":"oct", "architect":"logic-display", "global-domination":"core-nucleus",
+  "airlift":"oct", "ultimate-form":"oct", "production-i":"silicon-smelter",
+  "production-ii":"surge-tower", "small-empire":"core-shard", "spiral":"router",
+  "designer":"logic-display", "distribution":"mass-driver", "overdrive":"overdrive-projector",
+  "mending":"mend-projector", "inefficiency":"water-extractor", "stockpile":"core-nucleus",
+  "against-all-odds":"duo", "loadout":"core-shard", "outbreak":"neoplasia-reactor",
+  "brittle":"blast-compound", "serpulo-mastery":"router", "erekir-mastery":"beryllium-wall",
+  "shields-down":"force-projector", "manual":"micro-processor", "blackout":"power-node",
+  "power-surge":"surge-tower", "high-capacity":"battery-large", "bad-idea":"combustion-generator",
+  "contamination":"neoplasia-reactor", "modified":"router", "full-experience":"router",
+  "hackerman":"logic-processor", "direct-control":"command-center", "behind-enemy-lines":"oct",
+  "vengeance":"flare", "airborne":"dagger", "hovercraft":"elude", "terrain-boost":"overdrive-projector",
+  "cleanup":"spore-pod", "global-sweep":"spore-pod", "neutralized":"shockwave-tower",
+  "unfortunately":"router", "erekir-completion":"core-acropolis", "serpulo-completion":"core-nucleus",
+  "lethal-payload":"mass-driver"
+};
+
+function achievementRarity(id){
+  return Object.prototype.hasOwnProperty.call(ACHIEVEMENT_RARITY, id) ? ACHIEVEMENT_RARITY[id] : null;
+}
+
+function achievementSprite(id){
+  var name = ACHIEVEMENT_SPRITES[id];
+  try{
+    if(name != null && Core.atlas.has(name)) return Core.atlas.find(name);
+    if(Core.atlas.has("router")) return Core.atlas.find("router");
+  }catch(error){}
+  return Icon.book;
+}
+
 var STORE_KEY = "steam-achievements.progress.v1";
 var ERROR_STORE_KEY = "steam-achievements.last-error.v1";
 var progress = {};
@@ -341,33 +412,99 @@ function steamGradient(){
 }
 
 var steamCardDrawable = null;
+var steamRareCardDrawable = null;
+var steamSecretDrawable = null;
+var steamTabStyleActive = null;
+var steamTabStyleIdle = null;
 
-function steamCardBackground(){
-  if(steamCardDrawable != null) return steamCardDrawable;
+function makeGradientDrawable(width, leftHex, rightHex){
   var pixmap = null;
   try{
-    pixmap = new Pixmap(128, 2);
-    var left = Color.valueOf("26313d");
-    var right = Color.valueOf("1b2530");
-    for(var x = 0; x < 128; x++){
-      var color = left.cpy().lerp(right, x / 127);
+    pixmap = new Pixmap(width, 2);
+    var left = Color.valueOf(leftHex);
+    var right = Color.valueOf(rightHex);
+    for(var x = 0; x < width; x++){
+      var color = left.cpy().lerp(right, x / Math.max(1, width - 1));
       pixmap.set(x, 0, color);
       pixmap.set(x, 1, color);
     }
     var texture = new Texture(pixmap);
     texture.setFilter(Texture.TextureFilter.linear);
     texture.setWrap(Texture.TextureWrap.clampToEdge);
-    steamCardDrawable = new TextureRegionDrawable(new TextureRegion(texture));
-    return steamCardDrawable;
-  }catch(error){
-    print("[Steam Achievements] Card background unavailable; using the standard UI background: " + error);
-    steamCardDrawable = Tex.button;
-    return steamCardDrawable;
+    return new TextureRegionDrawable(new TextureRegion(texture));
   }finally{
     if(pixmap != null){
       try{ pixmap.dispose(); }catch(ignored){}
     }
   }
+}
+
+function steamGradient(){
+  if(steamGradientDrawable == null){
+    try{ steamGradientDrawable = makeGradientDrawable(256, "176b9a", "102a4b"); }
+    catch(error){ steamGradientDrawable = Tex.button; print("[Steam Achievements] Header gradient fallback: " + error); }
+  }
+  return steamGradientDrawable;
+}
+
+function steamCardBackground(rare){
+  if(rare){
+    if(steamRareCardDrawable == null){
+      try{ steamRareCardDrawable = makeGradientDrawable(128, "34304c", "202638"); }
+      catch(error){ steamRareCardDrawable = Tex.button; }
+    }
+    return steamRareCardDrawable;
+  }
+  if(steamCardDrawable == null){
+    try{ steamCardDrawable = makeGradientDrawable(128, "26313d", "1b2530"); }
+    catch(error){ steamCardDrawable = Tex.button; }
+  }
+  return steamCardDrawable;
+}
+
+function steamSecretBackground(){
+  if(steamSecretDrawable == null){
+    try{ steamSecretDrawable = makeGradientDrawable(64, "604c82", "27233b"); }
+    catch(error){ steamSecretDrawable = Tex.button; }
+  }
+  return steamSecretDrawable;
+}
+
+function steamFilterStyle(active){
+  if(active && steamTabStyleActive != null) return steamTabStyleActive;
+  if(!active && steamTabStyleIdle != null) return steamTabStyleIdle;
+  var style = new TextButton.TextButtonStyle(Styles.flatTogglet);
+  var bg = active ? steamGradient() : steamCardBackground(false);
+  style.up = bg;
+  style.over = bg;
+  style.down = bg;
+  style.checked = bg;
+  style.checkedOver = bg;
+  style.fontColor = active ? Color.white : Color.valueOf("aebdca");
+  style.overFontColor = Color.white;
+  style.downFontColor = Color.white;
+  style.checkedFontColor = Color.white;
+  if(active) steamTabStyleActive = style;
+  else steamTabStyleIdle = style;
+  return style;
+}
+
+function achievementRarityColor(value){
+  if(value == null) return Color.valueOf("73869a");
+  if(value <= 1) return Color.valueOf("ffca69");
+  if(value <= 5) return Color.valueOf("c18cff");
+  if(value <= 15) return Color.valueOf("65aaff");
+  if(value <= 30) return Color.valueOf("55c6bd");
+  return Color.valueOf("8295a7");
+}
+
+function rarityLabel(value){
+  if(value == null) return bundleText("sa.rarity-unknown", "GLOBAL RATE UNKNOWN");
+  if(value <= 5) return bundleText("sa.rarity-ultra", "ULTRA RARE");
+  if(value <= 15) return bundleText("sa.rarity-very", "VERY RARE");
+  if(value <= 30) return bundleText("sa.rarity-rare", "RARE");
+  if(value <= 50) return bundleText("sa.rarity-uncommon", "UNCOMMON");
+  return bundleText("sa.rarity-common", "COMMON");
 }
 
 function openAchievements(){
@@ -380,28 +517,67 @@ function openAchievements(){
       var hidden = !!item[3] && !isUnlocked;
       var title = hidden ? bundleText("sa.hidden", "Hidden achievement") : item[1];
       var description = hidden ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
-      var status = isUnlocked ? bundleText("sa.status-unlocked", "UNLOCKED") : bundleText("sa.status-locked", "LOCKED");
+      var rate = hidden ? null : achievementRarity(item[0]);
+      var glow = rate != null && rate <= 5;
+      var glowColor = achievementRarityColor(rate);
 
-      var card = new Table(steamCardBackground());
-      card.margin(9);
+      var card = new Table(steamCardBackground(glow));
+      card.margin(7);
       card.defaults().pad(3);
 
-      card.image(isUnlocked ? Icon.ok : Icon.lock).size(38).color(isUnlocked ? Pal.accent : Pal.gray).padRight(10);
+      // Rare achievements get a colored edge and brighter icon treatment.
+      if(glow) card.image().color(glowColor).width(3).growY().padRight(6);
+
+      if(hidden){
+        var secretBadge = new Table(steamSecretBackground());
+        secretBadge.add("[white]?[]").center().width(48).height(48);
+        card.add(secretBadge).size(48, 48).padRight(10);
+      }else{
+        card.image(achievementSprite(item[0])).size(48).color(isUnlocked ? Color.white : Color.valueOf("a8b2bc")).padRight(10);
+      }
+
       var info = new Table();
       info.left();
       info.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().growX().row();
       info.add("[gray]" + description + "[]").left().growX().wrap().row();
+      var rarityText = rate == null ? "?" : rate.toFixed(1) + "%";
+      info.add("[" + (glow ? "accent" : "lightgray") + "]" + rarityLabel(rate) + "  " + rarityText + "[]").left().padTop(4).row();
       card.add(info).growX().left();
 
       var right = new Table();
       right.right();
-      right.add((isUnlocked ? "[accent]" : "[gray]") + status + "[]").right().row();
-      if(isUnlocked){
-        right.add("[lightgray]" + achievementDate(item[0]) + "[]").right().row();
-      }
-      card.add(right).width(112).right();
+      right.add((isUnlocked ? "[accent]" : "[gray]") + (isUnlocked ? bundleText("sa.status-unlocked", "UNLOCKED") : bundleText("sa.status-locked", "LOCKED")) + "[]").right().row();
+      if(isUnlocked) right.add("[lightgray]" + achievementDate(item[0]) + "[]").right().row();
+      card.add(right).width(104).right();
 
-      parent.add(card).growX().pad(4).row();
+      parent.add(card).growX().pad(3).row();
+    }
+
+    var searchQuery = "";
+    var list = new Table();
+    list.left();
+
+    function renderList(){
+      list.clearChildren();
+      var ordered = orderedAchievements();
+      var shown = 0;
+      for(var i = 0; i < ordered.length; i++){
+        var item = ordered[i];
+        var isUnlocked = !!progress[item[0]];
+        if(activeFilter === "unlocked" && !isUnlocked) continue;
+        if(activeFilter === "locked" && isUnlocked) continue;
+        var hidden = !!item[3] && !isUnlocked;
+        var searchable = (hidden ? bundleText("sa.hidden", "Hidden achievement") + " " + bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[1] + " " + item[2]).toLowerCase();
+        if(searchQuery.length > 0 && searchable.indexOf(searchQuery) < 0) continue;
+        addAchievementCard(list, item);
+        shown++;
+      }
+      if(shown === 0){
+        var empty = new Table(steamCardBackground(false));
+        empty.margin(18);
+        empty.add("[lightgray]" + bundleText("sa.empty-search", "No matching achievements.") + "[]").center();
+        list.add(empty).growX().pad(8).row();
+      }
     }
 
     function rebuild(){
@@ -414,7 +590,6 @@ function openAchievements(){
         var total = ACHIEVEMENTS.length;
         var percent = Math.floor(unlocked * 100 / total);
 
-        // Steam-like blue gradient banner.
         var header = new Table(steamGradient());
         header.margin(16);
         header.add("[white]MINDUSTRY  /  ACHIEVEMENTS[]").left().growX();
@@ -424,7 +599,6 @@ function openAchievements(){
         header.add("[white]" + bundleText("sa.subtitle", "ACHIEVEMENT COLLECTION") + "[]").right();
         dialog.cont.add(header).growX().padBottom(6).row();
 
-        // Progress track with a blue gradient fill.
         var track = new Table(Tex.button);
         track.margin(2);
         var trackWidth = Math.max(120, Core.graphics.getWidth() - 100);
@@ -435,41 +609,30 @@ function openAchievements(){
         track.add().growX();
         dialog.cont.add(track).growX().height(13).padLeft(8).padRight(8).row();
 
-        // Filter tabs.
+        // Search is kept separate from the result list, so typing never loses focus.
+        dialog.cont.add("[lightgray]" + bundleText("sa.search-label", "SEARCH") + "[]").left().padTop(7).row();
+        dialog.cont.field(searchQuery, Styles.defaultField, function(value){
+          searchQuery = String(value).toLowerCase().trim();
+          renderList();
+        }).growX().height(46).row();
+
         var filters = new Table();
         filters.defaults().height(42).pad(3);
-        filters.button((activeFilter === "all" ? "[accent]" : "[white]") + bundleText("sa.filter-all", "ALL") + "[]", Styles.flatTogglet, function(){
+        filters.button(bundleText("sa.filter-all", "ALL"), steamFilterStyle(activeFilter === "all"), function(){
           activeFilter = "all";
           rebuild();
         }).growX();
-        filters.button((activeFilter === "unlocked" ? "[accent]" : "[white]") + bundleText("sa.filter-unlocked", "UNLOCKED") + "[]", Styles.flatTogglet, function(){
+        filters.button(bundleText("sa.filter-unlocked", "UNLOCKED"), steamFilterStyle(activeFilter === "unlocked"), function(){
           activeFilter = "unlocked";
           rebuild();
         }).growX();
-        filters.button((activeFilter === "locked" ? "[accent]" : "[white]") + bundleText("sa.filter-locked", "LOCKED") + "[]", Styles.flatTogglet, function(){
+        filters.button(bundleText("sa.filter-locked", "LOCKED"), steamFilterStyle(activeFilter === "locked"), function(){
           activeFilter = "locked";
           rebuild();
         }).growX();
         dialog.cont.add(filters).growX().padTop(5).padBottom(5).row();
 
-        var list = new Table();
-        list.left();
-        var ordered = orderedAchievements();
-        var shown = 0;
-        for(var i = 0; i < ordered.length; i++){
-          var item = ordered[i];
-          var isUnlocked = !!progress[item[0]];
-          if(activeFilter === "unlocked" && !isUnlocked) continue;
-          if(activeFilter === "locked" && isUnlocked) continue;
-          addAchievementCard(list, item);
-          shown++;
-        }
-        if(shown === 0){
-          var empty = new Table(steamCardBackground());
-          empty.margin(18);
-          empty.add("[lightgray]" + bundleText("sa.empty", "No achievements in this view.") + "[]").center();
-          list.add(empty).growX().pad(8).row();
-        }
+        renderList();
         dialog.cont.pane(list).grow().scrollX(false).row();
       }catch(error){
         try{ dialog.hide(); }catch(ignored){}
