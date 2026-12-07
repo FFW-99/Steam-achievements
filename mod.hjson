@@ -1,7 +1,7 @@
 name: steam-achievements
-displayName: "[accent]Достижения[]"
-author: FFW-99
-description: "Локальные достижения Mindustry v146."
+displayName: "Steam Achievements"
+author: FFW
+description: "ru: у кого нету купленного игры стиму я создал мод для этого! eng: For those who don't have the game purchased on Steam, I created a mod for that!"
 version: 0.1.2
 minGameVersion: 146
 hidden: true
