@@ -486,21 +486,35 @@ function steamFilterStyle(active){
 
 
 var steamIconGlowDrawables = {};
-function steamIconGlowBackground(tier){
-  if(steamIconGlowDrawables[tier] != null) return steamIconGlowDrawables[tier];
-  var color = "52677d";
-  if(tier === "mythic") color = "8c6a2d";
-  else if(tier === "legendary") color = "99512f";
-  else if(tier === "epic") color = "704aa0";
-  else if(tier === "rare") color = "3474a8";
-  else if(tier === "uncommon") color = "318d83";
-  try{
-    // The rarity treatment is confined to the icon tile, not the achievement card.
-    steamIconGlowDrawables[tier] = makeGradientDrawable(96, color, "182431");
-  }catch(error){
-    steamIconGlowDrawables[tier] = steamCardBackground(false);
+var steamIconGlowSoftDrawables = {};
+function steamIconGlowColor(tier){
+  if(tier === "mythic") return "8c6a2d";
+  if(tier === "legendary") return "99512f";
+  if(tier === "epic") return "704aa0";
+  if(tier === "rare") return "3474a8";
+  if(tier === "uncommon") return "318d83";
+  return "52677d";
+}
+function steamIconGlowBackground(tier, soft){
+  var cache = soft ? steamIconGlowSoftDrawables : steamIconGlowDrawables;
+  if(cache[tier] != null) return cache[tier];
+  var color = steamIconGlowColor(tier);
+  // The soft frame is the low point of a subtle breathing glow animation.
+  if(soft){
+    if(tier === "mythic") color = "554522";
+    else if(tier === "legendary") color = "5b3829";
+    else if(tier === "epic") color = "44305f";
+    else if(tier === "rare") color = "254e70";
+    else if(tier === "uncommon") color = "24564f";
+    else color = "354758";
   }
-  return steamIconGlowDrawables[tier];
+  try{
+    // Glow stays on the icon tile; the achievement card itself remains neutral.
+    cache[tier] = makeGradientDrawable(96, color, "182431");
+  }catch(error){
+    cache[tier] = steamCardBackground(false);
+  }
+  return cache[tier];
 }
 
 function achievementRarityColor(value){
@@ -549,8 +563,18 @@ function openAchievements(){
         secretBadge.add("[white]?[]").center();
         card.add(secretBadge).size(48, 48).padRight(10);
       }else{
-        var iconFrame = new Table(glow ? steamIconGlowBackground(tier) : steamCardBackground(false));
+        var iconFrame = new Table(glow ? steamIconGlowBackground(tier, false) : steamCardBackground(false));
         iconFrame.image(achievementSprite(item[0])).size(40).color(isUnlocked ? Color.white : Color.valueOf("8d9aa7"));
+        if(glow){
+          // Rare achievements get a gentle breathing glow, like Steam's rarity treatment.
+          // Only the small icon tile changes; no color is applied to the card or text.
+          iconFrame.update(function(){
+            try{
+              var pulse = (Math.sin(Core.graphics.getFrameId() / 18) + 1) / 2;
+              iconFrame.setBackground(steamIconGlowBackground(tier, pulse < 0.5));
+            }catch(error){}
+          });
+        }
         card.add(iconFrame).size(56, 56).padRight(10);
       }
 
