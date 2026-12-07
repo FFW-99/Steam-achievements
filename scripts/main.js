@@ -207,6 +207,47 @@ function buildAchievementRows(list, filter){
   if(shown === 0) list.add(bundleText("sa.empty", "No achievements in this view.")).left().pad(20).row();
 }
 
+function errorReport(context, error){
+  var report = "[Steam Achievements] " + context + "\\n";
+  try{
+    report += "Mindustry version: " + (Vars.mods != null ? Vars.mods.getMod("mindustry").meta.version : "unknown") + "\\n";
+  }catch(ignored){}
+  try{
+    report += "Error: " + String(error) + "\\n";
+    if(error != null && error.stack != null) report += "\\nStack trace:\\n" + String(error.stack);
+    else if(error != null && error.rhinoException != null) report += "\\nJava exception:\\n" + String(error.rhinoException);
+  }catch(formatError){
+    report += "Could not format error details: " + String(formatError);
+  }
+  return report;
+}
+
+function showCopyableError(context, error){
+  var report = errorReport(context, error);
+  print(report);
+  try{
+    var dialog = new BaseDialog("Steam Achievements - UI ERROR");
+    var body = new Table();
+    body.add("An error occurred. Press COPY ERROR and send the copied text.").left().wrap().growX().pad(8).row();
+    body.add(report).left().wrap().growX().pad(8);
+    dialog.cont.pane(body).width(680).maxHeight(420).grow().row();
+    dialog.buttons.button("COPY ERROR", Icon.copy, function(){
+      try{
+        Core.app.setClipboardText(report);
+        Vars.ui.showInfo("Error report copied to clipboard.");
+      }catch(copyError){
+        print("[Steam Achievements] Clipboard copy failed: " + copyError);
+        try{ Vars.ui.showInfo("Could not copy automatically. Check the game log."); }catch(ignored){}
+      }
+    }).size(220, 54);
+    dialog.addCloseButton();
+    dialog.show();
+  }catch(dialogError){
+    print("[Steam Achievements] Could not display error report dialog: " + dialogError);
+    try{ Vars.ui.showInfo("Achievements UI error: " + String(error) + "\\nSee the game log for details."); }catch(ignored){}
+  }
+}
+
 function openAchievements(){
   try{
     var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
@@ -237,8 +278,7 @@ function openAchievements(){
     dialog.addCloseButton();
     dialog.show();
   }catch(error){
-    print("[Steam Achievements] Could not open achievements window: " + error);
-    try{ Vars.ui.showInfo("Achievements UI error: " + error); }catch(ignored){}
+    showCopyableError("Could not open achievements window", error);
   }
 }
 
