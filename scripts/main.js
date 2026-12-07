@@ -253,6 +253,7 @@ function openAchievements(){
     var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
     var activeFilter = "all";
     function rebuild(){
+      try{
       dialog.cont.clearChildren();
       dialog.cont.defaults().pad(4);
       var unlocked = countUnlocked(), total = ACHIEVEMENTS.length;
@@ -273,6 +274,10 @@ function openAchievements(){
       var list = new Table();
       buildAchievementRows(list, activeFilter);
       dialog.cont.pane(list).grow().scrollX(false).row();
+      }catch(error){
+        try{ dialog.hide(); }catch(ignored){}
+        showCopyableError("Achievements window UI failed while rebuilding", error);
+      }
     }
     rebuild();
     dialog.addCloseButton();
