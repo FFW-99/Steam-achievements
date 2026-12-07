@@ -182,7 +182,7 @@ function openAchievements(){
   }
 
   dialog.cont.pane(list).grow().scrollX(false).row();
-  dialog.addCloseButton(Core.bundle.get("sa.close"));
+  dialog.addCloseButton();
   dialog.show();
 }
 
