@@ -208,14 +208,14 @@ function buildAchievementRows(list, filter){
 }
 
 function errorReport(context, error){
-  var report = "[Steam Achievements] " + context + "\\n";
+  var report = "[Steam Achievements] " + context + "\n";
   try{
-    report += "Mindustry version: " + (Vars.mods != null ? Vars.mods.getMod("mindustry").meta.version : "unknown") + "\\n";
+    report += "Mindustry version: " + (Vars.mods != null ? Vars.mods.getMod("mindustry").meta.version : "unknown") + "\n";
   }catch(ignored){}
   try{
-    report += "Error: " + String(error) + "\\n";
-    if(error != null && error.stack != null) report += "\\nStack trace:\\n" + String(error.stack);
-    else if(error != null && error.rhinoException != null) report += "\\nJava exception:\\n" + String(error.rhinoException);
+    report += "Error: " + String(error) + "\n";
+    if(error != null && error.stack != null) report += "\nStack trace:\n" + String(error.stack);
+    else if(error != null && error.rhinoException != null) report += "\nJava exception:\n" + String(error.rhinoException);
   }catch(formatError){
     report += "Could not format error details: " + String(formatError);
   }
@@ -244,7 +244,7 @@ function showCopyableError(context, error){
     dialog.show();
   }catch(dialogError){
     print("[Steam Achievements] Could not display error report dialog: " + dialogError);
-    try{ Vars.ui.showInfo("Achievements UI error: " + String(error) + "\\nSee the game log for details."); }catch(ignored){}
+    try{ Vars.ui.showInfo("Achievements UI error: " + String(error) + "\nSee the game log for details."); }catch(ignored){}
   }
 }
 
