@@ -573,7 +573,8 @@ function openAchievements(){
 
     var searchQuery = "";
     var list = new Table();
-    list.left();
+    // Keep the first rows anchored to the top of the scrollable list.
+    list.left().top();
 
     function renderList(){
       list.clearChildren();
@@ -655,7 +656,13 @@ function openAchievements(){
         dialog.cont.add(filters).growX().padTop(5).padBottom(5).row();
 
         renderList();
-        dialog.cont.pane(list).grow().scrollX(false).row();
+        // Explicitly reset the achievement pane to its top after rebuilding.
+        // This prevents the first unlocked achievement from appearing halfway
+        // down when the dialog/pane is rebuilt on mobile.
+        var achievementPane = dialog.cont.pane(list).grow().scrollX(false).get();
+        dialog.cont.row();
+        achievementPane.layout();
+        achievementPane.setScrollY(0);
       }catch(error){
         try{ dialog.hide(); }catch(ignored){}
         showCopyableError("Achievements window UI failed while rebuilding", error);
