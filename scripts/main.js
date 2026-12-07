@@ -382,6 +382,9 @@ function showCopyableError(context, error){
   }
 }
 var steamGradientDrawable = null;
+// Cached filter/close button styles. Initialize before the first UI build.
+var steamTabStyleIdle = null;
+var steamTabStyleActive = null;
 
 function makeGradientDrawable(width, leftHex, rightHex){
   var pixmap = null;
