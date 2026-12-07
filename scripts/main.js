@@ -162,6 +162,7 @@ function achievementSprite(id){
   return Icon.book;
 }
 
+var steamSearchStyle = null;
 var STORE_KEY = "steam-achievements.progress.v1";
 var ERROR_STORE_KEY = "steam-achievements.last-error.v1";
 var progress = {};
@@ -382,10 +383,9 @@ function showCopyableError(context, error){
   }
 }
 var steamGradientDrawable = null;
-// Cached filter/close button styles. Initialize before the first UI build.
+// Cached UI drawables and button styles.
 var steamTabStyleIdle = null;
 var steamTabStyleActive = null;
-var steamSearchStyle = null;
 var steamSecretDrawable = null;
 
 function makeGradientDrawable(width, leftHex, rightHex){
