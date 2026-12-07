@@ -421,7 +421,7 @@ function openAchievements(){
         header.add("[white]" + unlocked + " / " + total + "[]").right();
         header.row();
         header.add("[lightgray]" + percent + "% " + bundleText("sa.unlocked", "unlocked") + "[]").left().growX();
-        header.add("[white]STEAM-STYLE COLLECTION[]").right();
+        header.add("[white]" + bundleText("sa.subtitle", "ACHIEVEMENT COLLECTION") + "[]").right();
         dialog.cont.add(header).growX().padBottom(6).row();
 
         // Progress track with a blue gradient fill.
