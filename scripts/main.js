@@ -92,6 +92,7 @@ var ACHIEVEMENTS = [
 ];
 
 var STORE_KEY = "steam-achievements.progress.v1";
+var ERROR_STORE_KEY = "steam-achievements.last-error.v1";
 var progress = {};
 var lastErrorReport = null;
 var errorCopyButtonRegistered = false;
@@ -224,6 +225,15 @@ function errorReport(context, error){
   return report;
 }
 
+function loadLastErrorReport(){
+  try{
+    var saved = Core.settings.getString(ERROR_STORE_KEY, "");
+    if(saved != null && String(saved).length > 0) lastErrorReport = String(saved);
+  }catch(error){
+    print("[Steam Achievements] Could not load saved error report: " + error);
+  }
+}
+
 function copyErrorReport(report){
   if(report == null || String(report).length === 0) return false;
   try{
@@ -258,6 +268,12 @@ function registerErrorCopyButton(){
 function showCopyableError(context, error){
   var report = errorReport(context, error);
   lastErrorReport = report;
+  try{
+    Core.settings.put(ERROR_STORE_KEY, report);
+    Core.settings.forceSave();
+  }catch(saveError){
+    print("[Steam Achievements] Could not save error report: " + saveError);
+  }
   print(report);
 
   // Also add a recovery action to the main menu. It remains available if
@@ -397,12 +413,14 @@ function installEventHooks(){
 }
 
 loadProgress();
+loadLastErrorReport();
 
 // The menu fragment may not exist yet when scripts are evaluated.
 // Retry on the main update trigger, then rebuild the menu exactly once.
 try{
   Events.run(Trigger.update, function(){
     addMainMenuButton();
+    registerErrorCopyButton();
   });
 }catch(error){
   print("[Steam Achievements] Could not schedule menu button: " + error);
