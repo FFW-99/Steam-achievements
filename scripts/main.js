@@ -194,7 +194,7 @@ function openAchievements(){
 
 function addMainMenuButton(){
   try{
-    Vars.ui.menufrag.addButton("Achievements", Icon.trophy, function(){
+    Vars.ui.menufrag.addButton("Achievements", function(){
       openAchievements();
     });
   }catch(error){
@@ -214,25 +214,33 @@ function installEventHooks(){
     }
   });
 
-  Events.on(SectorCaptureEvent, function(event){
-    // The sector is captured. Full planet-completion checks are added separately.
+  // Sector completion is deliberately not guessed from a hard-coded sector ID.
+  // It will be added after checking v146 campaign-sector ownership APIs.
+  // Trigger is an enum in v146: use Events.run(), not Events.on().
+  Events.run(Trigger.enablePixelation, function(){ unlock("classic-mode"); });
+  Events.run(Trigger.openWiki, function(){ unlock("scholar"); });
+  Events.run(Trigger.openConsole, function(){ unlock("hackerman"); });
+  Events.run(Trigger.exclusionDeath, function(){ unlock("listened"); });
+  Events.run(Trigger.suicideBomb, function(){ unlock("kamikaze"); });
+  Events.run(Trigger.thoriumReactorOverheat, function(){ unlock("spectacular-disaster"); });
+  Events.run(Trigger.turretCool, function(){ unlock("efficiency"); });
+  Events.run(Trigger.shockwaveTowerUse, function(){ unlock("neutralized"); });
+  Events.run(Trigger.forceProjectorBreak, function(){ unlock("shields-down"); });
+  Events.run(Trigger.neoplasmReact, function(){ unlock("contamination"); });
+  Events.run(Trigger.blastGenerator, function(){ unlock("bad-idea"); });
+  Events.run(Trigger.unitCommandAttack, function(){ unlock("direct-assault"); });
+
+  // This is a standalone mod, so its first successful load satisfies "Modified".
+  Events.on(ClientLoadEvent, function(){ unlock("modified"); });
+
+  Events.on(UnitDrownEvent, function(){ unlock("naval-units"); });
+  Events.on(PlayEvent, function(){
+    // Recheck the current wave when a saved campaign is opened.
     try{
-      var sector = event.sector;
-      if(sector != null && sector.planet != null){
-        var planetName = String(sector.planet.name).toLowerCase();
-        if(planetName.indexOf("serpulo") >= 0 && sector.id === 15) unlock("serpulo-completion");
-        if(planetName.indexOf("erekir") >= 0 && sector.id === 15) unlock("erekir-completion");
-      }
+      if(Vars.state != null && Vars.state.rules != null && Vars.state.rules.wave >= 100) unlock("tenacious");
     }catch(error){}
   });
-
-  Events.on(Trigger.enablePixelation, function(){ unlock("classic-mode"); });
-  Events.on(Trigger.openWiki, function(){ unlock("scholar"); });
-  Events.on(Trigger.openConsole, function(){ unlock("hackerman"); });
-
-  Events.on(ModContentLoadEvent, function(){ unlock("modified"); });
-  Events.on(PlayEvent, function(){
-    // Recheck simple milestones when a saved campaign is opened.
+  Events.on(WaveEvent, function(){
     try{
       if(Vars.state != null && Vars.state.rules != null && Vars.state.rules.wave >= 100) unlock("tenacious");
     }catch(error){}
