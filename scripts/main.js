@@ -192,7 +192,7 @@ function addMainMenuButton(){
       openAchievements();
     });
     // Refresh menu layout so the new button is visible on desktop and Android.
-    Events.fire(ResizeEvent);
+    Events.fire(new ResizeEvent());
   }catch(error){
     print("[Steam Achievements] Could not add main menu button: " + error);
   }
@@ -226,9 +226,6 @@ function installEventHooks(){
   Events.run(Trigger.blastGenerator, function(){ unlock("bad-idea"); });
   Events.run(Trigger.unitCommandAttack, function(){ unlock("direct-assault"); });
 
-  // This is a standalone mod, so its first successful load satisfies "Modified".
-  Events.on(ClientLoadEvent, function(){ unlock("modified"); });
-
   Events.on(UnitDrownEvent, function(){ unlock("naval-units"); });
   Events.on(PlayEvent, function(){
     // Recheck the current wave when a saved campaign is opened.
@@ -248,5 +245,6 @@ loadProgress();
 Events.on(ClientLoadEvent, function(){
   installEventHooks();
   addMainMenuButton();
+  unlock("modified");
   print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " achievement entries.");
 });
