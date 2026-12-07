@@ -222,28 +222,33 @@ function openAchievements(){
 
 function addMainMenuButton(){
   try{
-    // MenuFragment.addButton() only appends to its internal list. On Android
-    // buildMobile() has already run by ClientLoadEvent and does not rebuild,
-    // so that button is never rendered. Add a real scene actor instead.
     if(Core.scene == null || Core.scene.root == null) throw new Error("Scene is not ready");
 
     var root = Core.scene.root;
     var marker = "steam-achievements-menu-button";
     if(root.find(marker) != null) return;
 
-    root.table(function(table){
-      table.name = marker;
-      table.bottom().right().margin(12);
-      table.button(bundleText("sa.menu", "Achievements"), Styles.defaultt, function(){
+    // Group has addChild(), not Table.table(). Add a full-screen overlay
+    // table directly to the scene root and anchor the button at bottom-right.
+    var overlay = new Table();
+    overlay.name = marker;
+    overlay.setFillParent(true);
+    overlay.bottom().right().margin(12);
+    overlay.button(bundleText("sa.menu", "Achievements"), Styles.defaultt, function(){
+      try{
         openAchievements();
-      }).size(170, 54);
-    }).visible(function(){
+      }catch(error){
+        print("[Steam Achievements] Button callback failed: " + error);
+      }
+    }).size(170, 54);
+    overlay.visible(function(){
       try{
         return Vars.state != null && Vars.state.isMenu();
       }catch(error){
         return false;
       }
     });
+    root.addChild(overlay);
 
     print("[Steam Achievements] Main-menu button attached to scene.");
   }catch(error){
