@@ -176,43 +176,69 @@ function orderedAchievements(){
   return result;
 }
 
+function achievementDate(id){
+  try{
+    var date = new Date(Number(progress[id]));
+    if(isNaN(date.getTime())) return "";
+    var month = String(date.getMonth() + 1), day = String(date.getDate());
+    if(month.length < 2) month = "0" + month;
+    if(day.length < 2) day = "0" + day;
+    return date.getFullYear() + "-" + month + "-" + day;
+  }catch(error){ return ""; }
+}
+
+function buildAchievementRows(list, filter){
+  var ordered = orderedAchievements(), shown = 0;
+  for(var i = 0; i < ordered.length; i++){
+    var item = ordered[i], isUnlocked = !!progress[ordered[i][0]];
+    if(filter === "unlocked" && !isUnlocked) continue;
+    if(filter === "locked" && isUnlocked) continue;
+    var title = item[3] && !isUnlocked ? bundleText("sa.hidden", "Hidden achievement") : item[1];
+    var description = item[3] && !isUnlocked ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
+    var status = isUnlocked ? "[accent]UNLOCKED[]" : "[gray]LOCKED[]";
+    var mark = isUnlocked ? "[accent]★[]" : "[gray]◇[]";
+    var date = isUnlocked ? "  [gray]" + achievementDate(item[0]) + "[]" : "";
+    var line = mark + "  " + (isUnlocked ? "[white]" : "[lightgray]") +
+      title + "[]   " + status + date + "\\n" + "[gray]" + description + "[]";
+    list.add(line).left().growX().wrap().pad(12).row();
+    list.image().color(Pal.gray).height(1).growX().row();
+    shown++;
+  }
+  if(shown === 0) list.add(bundleText("sa.empty", "No achievements in this view.")).left().pad(20).row();
+}
+
 function openAchievements(){
   try{
     var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
-    dialog.cont.defaults().pad(4);
-
-    var unlocked = countUnlocked();
-    var percent = Math.floor(unlocked * 100 / ACHIEVEMENTS.length);
-    dialog.cont.add("[accent]" + unlocked + " / " + ACHIEVEMENTS.length + "[]  " +
-      bundleText("sa.unlocked", "unlocked") + "  (" + percent + "%)").left().growX().pad(8).row();
-
-    var list = new Table();
-    var ordered = orderedAchievements();
-
-    for(var i = 0; i < ordered.length; i++){
-      var item = ordered[i];
-      var isUnlocked = !!progress[item[0]];
-      var title = item[3] && !isUnlocked ? bundleText("sa.hidden", "Hidden achievement") : item[1];
-      var description = item[3] && !isUnlocked ?
-        bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
-
-      // A single native label per row: avoids nested Scene2D tables that
-      // caused touch/layout failures on some Android screen sizes.
-      var line = (isUnlocked ? "[accent]✓  " : "[gray]🔒  ") +
-        (isUnlocked ? "[white]" : "[lightgray]") + title + "[]\\n" +
-        "[gray]" + description + "[]";
-      list.add(line).left().growX().wrap().pad(9).row();
-      list.image().color(Pal.gray).height(1).growX().row();
+    var activeFilter = "all";
+    function rebuild(){
+      dialog.cont.clearChildren();
+      dialog.cont.defaults().pad(4);
+      var unlocked = countUnlocked(), total = ACHIEVEMENTS.length;
+      var percent = Math.floor(unlocked * 100 / total);
+      dialog.cont.add("[accent]MINDUSTRY  /  ACHIEVEMENTS[]").left().growX().pad(10).row();
+      dialog.cont.add("[white]" + unlocked + "[] [gray]/ " + total + "  •  " +
+        percent + "% " + bundleText("sa.unlocked", "unlocked") + "[]").left().pad(5).row();
+      var progressText = "", filled = Math.floor(percent / 5);
+      for(var p = 0; p < 20; p++) progressText += p < filled ? "[accent]■[]" : "[gray]·[]";
+      dialog.cont.add(progressText).left().pad(5).row();
+      dialog.cont.image().color(Pal.gray).height(1).growX().pad(5).row();
+      dialog.cont.table(function(t){
+        t.defaults().pad(3);
+        t.button(bundleText("sa.filter-all", "ALL"), Styles.togglet, function(){ activeFilter = "all"; rebuild(); }).size(92, 42).checked(activeFilter === "all");
+        t.button(bundleText("sa.filter-unlocked", "UNLOCKED"), Styles.togglet, function(){ activeFilter = "unlocked"; rebuild(); }).size(112, 42).checked(activeFilter === "unlocked");
+        t.button(bundleText("sa.filter-locked", "LOCKED"), Styles.togglet, function(){ activeFilter = "locked"; rebuild(); }).size(100, 42).checked(activeFilter === "locked");
+      }).growX().row();
+      var list = new Table();
+      buildAchievementRows(list, activeFilter);
+      dialog.cont.pane(list).grow().scrollX(false).row();
     }
-
-    dialog.cont.pane(list).grow().scrollX(false).row();
+    rebuild();
     dialog.addCloseButton();
     dialog.show();
   }catch(error){
     print("[Steam Achievements] Could not open achievements window: " + error);
-    try{
-      Vars.ui.showInfo("Achievements UI error: " + error);
-    }catch(ignored){}
+    try{ Vars.ui.showInfo("Achievements UI error: " + error); }catch(ignored){}
   }
 }
 
