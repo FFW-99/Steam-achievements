@@ -222,19 +222,32 @@ function openAchievements(){
 
 function addMainMenuButton(){
   try{
-    if(Vars.ui == null || Vars.ui.menufrag == null) return;
-    Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), function(){
-      try{
+    // MenuFragment.addButton() only appends to its internal list. On Android
+    // buildMobile() has already run by ClientLoadEvent and does not rebuild,
+    // so that button is never rendered. Add a real scene actor instead.
+    if(Core.scene == null || Core.scene.root == null) throw new Error("Scene is not ready");
+
+    var root = Core.scene.root;
+    var marker = "steam-achievements-menu-button";
+    if(root.find(marker) != null) return;
+
+    root.table(function(table){
+      table.name = marker;
+      table.bottom().right().margin(12);
+      table.button(bundleText("sa.menu", "Achievements"), Styles.defaultt, function(){
         openAchievements();
+      }).size(170, 54);
+    }).visible(function(){
+      try{
+        return Vars.state != null && Vars.state.isMenu();
       }catch(error){
-        print("[Steam Achievements] Button callback failed: " + error);
+        return false;
       }
     });
-    // MenuFragment builds its mobile/desktop button table on ResizeEvent.
-    // addButton() only stores the button; it does not rebuild the visible menu.
-    Events.fire(new ResizeEvent());
+
+    print("[Steam Achievements] Main-menu button attached to scene.");
   }catch(error){
-    print("[Steam Achievements] Could not add main menu button: " + error);
+    print("[Steam Achievements] Could not create main-menu button: " + error);
   }
 }
 
