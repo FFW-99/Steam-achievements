@@ -91,12 +91,6 @@ var ACHIEVEMENTS = [
   ["lethal-payload","Lethal Payload","Destroy an enemy unit with a Mass Driver bullet."]
 ];
 
-// Steam currently reports 87 achievements, while 77 descriptions are public.
-// Keep the remaining ten as secret entries until their official descriptions are revealed.
-for(var secretIndex = 1; secretIndex <= 10; secretIndex++){
-  ACHIEVEMENTS.push(["secret-" + secretIndex, "Secret achievement", "Details will be revealed when unlocked.", true]);
-}
-
 var STORE_KEY = "steam-achievements.progress.v1";
 var progress = {};
 var counters = {};
@@ -197,6 +191,8 @@ function addMainMenuButton(){
     Vars.ui.menufrag.addButton("Achievements", function(){
       openAchievements();
     });
+    // Refresh menu layout so the new button is visible on desktop and Android.
+    Events.fire(ResizeEvent);
   }catch(error){
     print("[Steam Achievements] Could not add main menu button: " + error);
   }
@@ -252,6 +248,5 @@ loadProgress();
 Events.on(ClientLoadEvent, function(){
   installEventHooks();
   addMainMenuButton();
-  // Do not unlock anything merely because the mod was installed.
   print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " achievement entries.");
 });
