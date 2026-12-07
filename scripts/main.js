@@ -95,13 +95,13 @@ var ACHIEVEMENTS = [
 // Hidden achievements are intentionally left null: public sources do not map
 // their hidden-rate rows to the mod's internal achievement IDs.
 var ACHIEVEMENT_RARITY = {
-  "grave-mistake":74.7, "direct-assault":45.3, "efficiency":44.6,
-  "slayer":42.7, "create":37.9, "scrapper":37.2, "material-i":36.4,
-  "cleanup":33.7, "production-i":33.4, "blitz":33.3, "mending":32.7,
-  "manual":31.5, "it-begins":30.4, "terrain-boost":28.6, "head-start":28.5,
-  "overload":28.4, "raze":27.2, "material-ii":24.4, "incinerate":23.4,
-  "direct-control":22.7, "legions":19.1, "flock":18.9, "hovercraft":17.9,
-  "liftoff":17.5, "small-empire":16.8, "classic-mode":15.3, "swarm":15.1,
+  "grave-mistake":74.7, "direct-assault":45.4, "efficiency":44.7,
+  "slayer":42.8, "create":38.0, "scrapper":37.2, "material-i":36.4,
+  "cleanup":33.8, "production-i":33.5, "blitz":33.4, "mending":32.7,
+  "manual":31.6, "it-begins":30.5, "terrain-boost":28.8, "head-start":28.6,
+  "overload":28.4, "raze":27.3, "material-ii":24.4, "incinerate":23.5,
+  "direct-control":22.8, "legions":19.1, "flock":19.0, "hovercraft":17.9,
+  "liftoff":17.4, "small-empire":16.8, "classic-mode":15.4, "swarm":15.1,
   "core-rain":14.4, "high-capacity":14.1, "modified":14.0, "ignition":12.2,
   "endless-shipments":11.9, "conqueror":11.7, "browser":11.7, "blackout":10.6,
   "overdrive":9.5, "lone-guardian":9.3, "tenacious":8.6, "full-experience":8.4,
@@ -416,6 +416,7 @@ var steamRareCardDrawable = null;
 var steamSecretDrawable = null;
 var steamTabStyleActive = null;
 var steamTabStyleIdle = null;
+var steamSearchStyle = null;
 
 function makeGradientDrawable(width, leftHex, rightHex){
   var pixmap = null;
@@ -447,19 +448,43 @@ function steamGradient(){
   return steamGradientDrawable;
 }
 
-function steamCardBackground(rare){
-  if(rare){
-    if(steamRareCardDrawable == null){
-      try{ steamRareCardDrawable = makeGradientDrawable(128, "34304c", "202638"); }
-      catch(error){ steamRareCardDrawable = Tex.button; }
-    }
-    return steamRareCardDrawable;
-  }
-  if(steamCardDrawable == null){
-    try{ steamCardDrawable = makeGradientDrawable(128, "26313d", "1b2530"); }
-    catch(error){ steamCardDrawable = Tex.button; }
-  }
-  return steamCardDrawable;
+var steamRarityDrawables = {};
+
+function rarityTier(value){
+  if(value == null) return "normal";
+  if(value <= 1) return "mythic";
+  if(value <= 2.5) return "legendary";
+  if(value <= 5) return "epic";
+  if(value <= 10) return "rare";
+  if(value <= 15) return "uncommon";
+  return "normal";
+}
+
+function steamCardBackground(value){
+  var tier = typeof value === "boolean" ? (value ? "epic" : "normal") : rarityTier(value);
+  if(steamRarityDrawables[tier] != null) return steamRarityDrawables[tier];
+  var left = "26313d", right = "1b2530";
+  if(tier === "mythic"){ left = "55452a"; right = "292337"; }
+  else if(tier === "legendary"){ left = "593b2d"; right = "29243a"; }
+  else if(tier === "epic"){ left = "45345f"; right = "202638"; }
+  else if(tier === "rare"){ left = "244d70"; right = "1c293a"; }
+  else if(tier === "uncommon"){ left = "23514e"; right = "1c2d38"; }
+  try{ steamRarityDrawables[tier] = makeGradientDrawable(128, left, right); }
+  catch(error){ steamRarityDrawables[tier] = Tex.button; }
+  return steamRarityDrawables[tier];
+}
+
+function steamSearchFieldStyle(){
+  if(steamSearchStyle != null) return steamSearchStyle;
+  steamSearchStyle = new TextField.TextFieldStyle(Styles.defaultField);
+  var bg = steamCardBackground(false);
+  steamSearchStyle.background = bg;
+  steamSearchStyle.focusedBackground = steamGradient();
+  steamSearchStyle.disabledBackground = bg;
+  steamSearchStyle.invalidBackground = bg;
+  steamSearchStyle.fontColor = Color.valueOf("e4edf5");
+  steamSearchStyle.focusedFontColor = Color.white;
+  return steamSearchStyle;
 }
 
 function steamSecretBackground(){
@@ -519,22 +544,24 @@ function openAchievements(){
       var title = hidden ? bundleText("sa.hidden", "Hidden achievement") : item[1];
       var description = hidden ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
       var rate = hidden ? null : achievementRarity(item[0]);
-      var glow = rate != null && rate <= 5;
+      var tier = rarityTier(rate);
+      var glow = tier !== "normal";
       var glowColor = achievementRarityColor(rate);
 
-      var card = new Table(steamCardBackground(glow));
+      var card = new Table(steamCardBackground(rate));
       card.margin(7);
       card.defaults().pad(3);
 
-      // Rare achievements get a colored edge and brighter icon treatment.
-      if(glow) card.image().color(glowColor).width(3).growY().padRight(6);
+      // Rarer achievements receive stronger color accents and a tiered gradient panel.
+      if(glow) card.image().color(glowColor).width(tier === "mythic" || tier === "legendary" ? 5 : 3).growY().padRight(6);
 
       if(hidden){
         var secretBadge = new Table(steamSecretBackground());
-        secretBadge.add("[white]?[]").center().width(48).height(48);
+        secretBadge.image(Icon.lock).size(23).color(Color.valueOf("c4b0e8")).padRight(2);
+        secretBadge.add("[white]?[]").center();
         card.add(secretBadge).size(48, 48).padRight(10);
       }else{
-        card.image(achievementSprite(item[0])).size(48).color(isUnlocked ? Color.white : Color.valueOf("a8b2bc")).padRight(10);
+        card.image(achievementSprite(item[0])).size(48).color(isUnlocked ? (glow ? glowColor : Color.white) : Color.valueOf("8d9aa7")).padRight(10);
       }
 
       var info = new Table();
@@ -611,11 +638,14 @@ function openAchievements(){
         dialog.cont.add(track).growX().height(13).padLeft(8).padRight(8).row();
 
         // Search is kept separate from the result list, so typing never loses focus.
-        dialog.cont.add("[lightgray]" + bundleText("sa.search-label", "SEARCH") + "[]").left().padTop(7).row();
-        dialog.cont.field(searchQuery, Styles.defaultField, function(value){
+        var searchBar = new Table(steamCardBackground(false));
+        searchBar.margin(5);
+        searchBar.image(Icon.zoom).size(22).color(Color.valueOf("8fa6ba")).padLeft(7).padRight(5);
+        searchBar.field(searchQuery, steamSearchFieldStyle(), function(value){
           searchQuery = String(value).toLowerCase().trim();
           renderList();
-        }).growX().height(46).row();
+        }).growX().height(42).padRight(8);
+        dialog.cont.add(searchBar).growX().padTop(7).row();
 
         var filters = new Table();
         filters.defaults().height(42).pad(3);
