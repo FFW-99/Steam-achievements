@@ -681,6 +681,42 @@ function openAchievements(){
 }
 
 var achievementsButtonRegistered = false;
+var achievementsTrophyDrawable = null;
+function achievementTrophyIcon(){
+  if(achievementsTrophyDrawable != null) return achievementsTrophyDrawable;
+  var pixmap = null;
+  try{
+    pixmap = new Pixmap(32, 32);
+    var gold = Color.valueOf("f2c45e");
+    var light = Color.valueOf("ffe39a");
+    function rect(x, y, w, h, color){
+      for(var px = x; px < x + w; px++){
+        for(var py = y; py < y + h; py++) pixmap.set(px, py, color);
+      }
+    }
+    // Small, readable cup silhouette at the menu's standard icon size.
+    rect(9, 5, 14, 3, light);
+    rect(10, 8, 12, 4, gold);
+    rect(11, 12, 10, 4, gold);
+    rect(13, 16, 6, 3, gold);
+    rect(4, 7, 5, 3, gold);
+    rect(4, 10, 3, 5, gold);
+    rect(7, 13, 3, 3, gold);
+    rect(23, 7, 5, 3, gold);
+    rect(25, 10, 3, 5, gold);
+    rect(22, 13, 3, 3, gold);
+    rect(14, 19, 4, 5, gold);
+    rect(11, 24, 10, 3, gold);
+    rect(8, 27, 16, 3, light);
+    var texture = new Texture(pixmap);
+    texture.setFilter(Texture.TextureFilter.linear);
+    texture.setWrap(Texture.TextureWrap.clampToEdge);
+    achievementsTrophyDrawable = new TextureRegionDrawable(new TextureRegion(texture));
+    return achievementsTrophyDrawable;
+  }finally{
+    if(pixmap != null){ try{ pixmap.dispose(); }catch(ignored){} }
+  }
+}
 
 function addMainMenuButton(){
   if(achievementsButtonRegistered) return;
@@ -692,7 +728,7 @@ function addMainMenuButton(){
     // the mobile/desktop menu after the custom button is registered.
     // Use the icon overload so Android creates the same fully styled
     // MobileButton as the built-in menu entries (not a text-only/no-style item).
-    Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), Icon.trophy, function(){
+    Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), achievementTrophyIcon(), function(){
       print("[Steam Achievements] Achievements button pressed.");
       openAchievements();
     });
