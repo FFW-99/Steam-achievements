@@ -495,11 +495,41 @@ function steamIconGlowColor(tier){
   if(tier === "uncommon") return "318d83";
   return "52677d";
 }
+function makeRadialGlowDrawable(hex, soft){
+  var pixmap = null;
+  try{
+    var size = 96;
+    pixmap = new Pixmap(size, size);
+    var base = Color.valueOf(hex);
+    var pixel = new Color(base.r, base.g, base.b, 0);
+    var center = (size - 1) / 2;
+    for(var x = 0; x < size; x++){
+      for(var y = 0; y < size; y++){
+        var dx = x - center, dy = y - center;
+        var distance = Math.sqrt(dx * dx + dy * dy);
+        // The achievement artwork covers the middle; this paints a halo
+        // just outside its edge instead of tinting the whole icon tile.
+        var ring = Math.exp(-Math.pow((distance - 39) / 7.0, 2));
+        var alpha = Math.max(0, Math.min(1, ring * (soft ? 0.34 : 0.82)));
+        pixel.set(base.r, base.g, base.b, alpha);
+        pixmap.set(x, y, pixel);
+      }
+    }
+    var texture = new Texture(pixmap);
+    texture.setFilter(Texture.TextureFilter.linear);
+    texture.setWrap(Texture.TextureWrap.clampToEdge);
+    return new TextureRegionDrawable(new TextureRegion(texture));
+  }finally{
+    if(pixmap != null){
+      try{ pixmap.dispose(); }catch(ignored){}
+    }
+  }
+}
+
 function steamIconGlowBackground(tier, soft){
   var cache = soft ? steamIconGlowSoftDrawables : steamIconGlowDrawables;
   if(cache[tier] != null) return cache[tier];
   var color = steamIconGlowColor(tier);
-  // The soft frame is the low point of a subtle breathing glow animation.
   if(soft){
     if(tier === "mythic") color = "554522";
     else if(tier === "legendary") color = "5b3829";
@@ -509,10 +539,10 @@ function steamIconGlowBackground(tier, soft){
     else color = "354758";
   }
   try{
-    // Glow stays on the icon tile; the achievement card itself remains neutral.
-    cache[tier] = makeGradientDrawable(96, color, "182431");
+    cache[tier] = makeRadialGlowDrawable(color, soft);
   }catch(error){
     cache[tier] = steamCardBackground(false);
+    print("[Steam Achievements] Radial rarity glow fallback: " + error);
   }
   return cache[tier];
 }
@@ -549,7 +579,9 @@ function openAchievements(){
       var description = hidden ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
       var rate = hidden ? null : achievementRarity(item[0]);
       var tier = rarityTier(rate);
-      var glow = tier !== "normal";
+      // Steam marks achievements below 10% global unlock rate as rare.
+      // Keep the animated halo only for that rare group, not common awards.
+      var glow = rate != null && rate <= 10;
       var glowColor = achievementRarityColor(rate);
 
       // Match Steam presentation: keep the card neutral; rarity glow belongs to the icon only.
