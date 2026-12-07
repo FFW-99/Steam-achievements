@@ -1,34 +1,19 @@
-# Steam Achievements — Mindustry v146
+# Достижения Mindustry
 
-A standalone JavaScript mod for Mindustry v146. Steam is **not required**. The mod maintains its own local achievement progress and adds an Achievements button to the main menu.
+Мод достижений для Mindustry v146. Не требует Steam: прогресс хранится отдельно на устройстве игрока.
 
-## Included in this prototype
+## Состояние разработки
 
-- Catalogue of all **87 Mindustry Steam achievements** (names and descriptions).
-- Main-menu entry labelled **Achievements** (desktop and mobile menu).
-- Achievement list with unlocked/locked state and personal completion percentage.
-- Local progress saved immediately on unlock using Mindustry settings.
-- Unlock toast notification.
-- Initial event hooks for a subset of achievements.
+- Каталог содержит 87 записей достижений Steam Mindustry.
+- Есть окно со списком и личным процентом выполнения.
+- Прогресс записывается сразу после разблокировки.
+- Кнопка окна добавляется в главное меню.
+- Удалены обращения к несуществующим в v146 триггерам, которые могли прерывать установку обработчиков.
 
-## Honest implementation status
+## Честные ограничения текущей версии
 
-This is an early test build, not a finished 87-achievement port. The catalogue contains 87 entries, but not every condition is implemented yet. Some Steam achievements depend on Steam Workshop, Steam community services, or platform-specific behaviour; these need an in-game equivalent or must be marked unsupported.
+Это ещё не завершённая реализация всех 87 условий. Сейчас реализованы только отдельные обработчики; часть достижений пока отображается в каталоге, но автоматически не выдаётся.
 
-The initial hooks use v146 event APIs. The exact behaviour still needs to be tested in the v146 Android client and in multiplayer. In particular, this prototype stores progress locally per device; it does not synchronize achievement records between devices or players.
+Сохранение локальное. Синхронизация достижений между устройствами или передача прогресса между игроками по сети пока не реализована. В мультиплеере нельзя считать, что достижение автоматически выдаётся всем участникам: это требует отдельных сетевых обработчиков и проверки авторитетного события.
 
-## Install
-
-1. Download the repository ZIP.
-2. Make sure `mod.hjson` and the `scripts` folder are at the ZIP root.
-3. Install the ZIP through Mindustry's Mods screen or place it in the game's mods folder.
-4. Enable the mod and restart Mindustry.
-5. On the main menu, open **Achievements**.
-
-## Compatibility
-
-- Target version: Mindustry v146
-- Language: JavaScript (Mindustry Rhino scripting)
-- Target platforms: Android and desktop; actual device testing is still required.
-
-The UI is an original dark, Steam-inspired design. It does not include Valve's proprietary logos or achievement artwork.
+Интерфейс использует языковые ключи Mindustry. Русская и Router-локализации добавляются отдельно; для остальных языков будет использоваться базовая локализация, пока не подготовлены переводы.
