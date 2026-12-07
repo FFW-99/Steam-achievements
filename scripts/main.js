@@ -494,15 +494,16 @@ function achievementRarityColor(value){
   if(value <= 1) return Color.valueOf("ffca69");
   if(value <= 5) return Color.valueOf("c18cff");
   if(value <= 15) return Color.valueOf("65aaff");
-  if(value <= 30) return Color.valueOf("55c6bd");
-  return Color.valueOf("8295a7");
+  if(value <= 25) return Color.valueOf("55c6bd");
+  if(value <= 50) return Color.valueOf("8295a7");
+  return Color.valueOf("b2bbc4");
 }
 
 function rarityLabel(value){
   if(value == null) return bundleText("sa.rarity-unknown", "GLOBAL RATE UNKNOWN");
   if(value <= 5) return bundleText("sa.rarity-ultra", "ULTRA RARE");
   if(value <= 15) return bundleText("sa.rarity-very", "VERY RARE");
-  if(value <= 30) return bundleText("sa.rarity-rare", "RARE");
+  if(value <= 25) return bundleText("sa.rarity-rare", "RARE");
   if(value <= 50) return bundleText("sa.rarity-uncommon", "UNCOMMON");
   return bundleText("sa.rarity-common", "COMMON");
 }
