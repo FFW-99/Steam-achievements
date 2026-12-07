@@ -327,11 +327,11 @@ function openAchievements(){
       for(var p = 0; p < 20; p++) progressText += p < filled ? "[accent]#[]" : "[gray]-[]";
       dialog.cont.add(progressText).left().pad(5).row();
       dialog.cont.image().color(Pal.gray).height(1).growX().pad(5).row();
-      // Do not call table(function): Rhino cannot choose between Arc's
-      // table(Cons) and table(Drawable) overloads from a plain JS function.
-      dialog.cont.button(bundleText("sa.filter-all", "ALL"), Styles.togglet, function(){ activeFilter = "all"; rebuild(); }).size(92, 42).pad(3).checked(activeFilter === "all");
-      dialog.cont.button(bundleText("sa.filter-unlocked", "UNLOCKED"), Styles.togglet, function(){ activeFilter = "unlocked"; rebuild(); }).size(112, 42).pad(3).checked(activeFilter === "unlocked");
-      dialog.cont.button(bundleText("sa.filter-locked", "LOCKED"), Styles.togglet, function(){ activeFilter = "locked"; rebuild(); }).size(100, 42).pad(3).checked(activeFilter === "locked");
+      // Add filter buttons directly to the parent Table; avoid ambiguous
+      // Java overload resolution and use label color to mark the active filter.
+      dialog.cont.button((activeFilter === "all" ? "[accent]" : "[white]") + bundleText("sa.filter-all", "ALL") + "[]", Styles.togglet, function(){ activeFilter = "all"; rebuild(); }).size(92, 42).pad(3);
+      dialog.cont.button((activeFilter === "unlocked" ? "[accent]" : "[white]") + bundleText("sa.filter-unlocked", "UNLOCKED") + "[]", Styles.togglet, function(){ activeFilter = "unlocked"; rebuild(); }).size(112, 42).pad(3);
+      dialog.cont.button((activeFilter === "locked" ? "[accent]" : "[white]") + bundleText("sa.filter-locked", "LOCKED") + "[]", Styles.togglet, function(){ activeFilter = "locked"; rebuild(); }).size(100, 42).pad(3).row();
       dialog.cont.row();
       var list = new Table();
       buildAchievementRows(list, activeFilter);
