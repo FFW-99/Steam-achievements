@@ -195,8 +195,8 @@ function buildAchievementRows(list, filter){
     if(filter === "locked" && isUnlocked) continue;
     var title = item[3] && !isUnlocked ? bundleText("sa.hidden", "Hidden achievement") : item[1];
     var description = item[3] && !isUnlocked ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
-    var status = isUnlocked ? "[accent]UNLOCKED[]" : "[gray]LOCKED[]";
-    var mark = isUnlocked ? "[accent]★[]" : "[gray]◇[]";
+    var status = isUnlocked ? "[accent]" + bundleText("sa.status-unlocked", "UNLOCKED") + "[]" : "[gray]" + bundleText("sa.status-locked", "LOCKED") + "[]";
+    var mark = isUnlocked ? "[accent]✓[]" : "[gray]•[]";
     var date = isUnlocked ? "  [gray]" + achievementDate(item[0]) + "[]" : "";
     var line = mark + "  " + (isUnlocked ? "[white]" : "[lightgray]") +
       title + "[]   " + status + date + "\n" + "[gray]" + description + "[]";
@@ -216,11 +216,11 @@ function openAchievements(){
       dialog.cont.defaults().pad(4);
       var unlocked = countUnlocked(), total = ACHIEVEMENTS.length;
       var percent = Math.floor(unlocked * 100 / total);
-      dialog.cont.add("[accent]MINDUSTRY  /  ACHIEVEMENTS[]").left().growX().pad(10).row();
+      dialog.cont.add("[accent]" + bundleText("sa.header", "MINDUSTRY  /  ACHIEVEMENTS") + "[]").left().growX().pad(10).row();
       dialog.cont.add("[white]" + unlocked + "[] [gray]/ " + total + "  •  " +
         percent + "% " + bundleText("sa.unlocked", "unlocked") + "[]").left().pad(5).row();
       var progressText = "", filled = Math.floor(percent / 5);
-      for(var p = 0; p < 20; p++) progressText += p < filled ? "[accent]■[]" : "[gray]·[]";
+      for(var p = 0; p < 20; p++) progressText += p < filled ? "[accent]#[]" : "[gray]-[]";
       dialog.cont.add(progressText).left().pad(5).row();
       dialog.cont.image().color(Pal.gray).height(1).growX().pad(5).row();
       dialog.cont.table(function(t){
