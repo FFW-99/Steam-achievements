@@ -542,7 +542,7 @@ function openAchievements(){
       info.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().growX().row();
       info.add("[gray]" + description + "[]").left().growX().wrap().row();
       var rarityText = rate == null ? "?" : rate.toFixed(1) + "%";
-      info.add("[" + (glow ? "accent" : "lightgray") + "]" + rarityLabel(rate) + "  " + rarityText + "[]").left().padTop(4).row();
+      info.add("[" + (glow ? "accent" : "lightgray") + "]" + rarityText + " " + bundleText("sa.players-earned", "OF PLAYERS") + "  ·  " + rarityLabel(rate) + "[]").left().padTop(4).row();
       card.add(info).growX().left();
 
       var right = new Table();
