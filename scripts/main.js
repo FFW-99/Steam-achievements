@@ -166,8 +166,6 @@ var steamSearchStyle = null;
 var STORE_KEY = "steam-achievements.progress.v1";
 var ERROR_STORE_KEY = "steam-achievements.last-error.v1";
 var progress = {};
-var lastErrorReport = null;
-var errorCopyButtonRegistered = false;
 
 function bundleText(key, fallback){
   try{
@@ -297,15 +295,6 @@ function errorReport(context, error){
   return report;
 }
 
-function loadLastErrorReport(){
-  try{
-    var saved = Core.settings.getString(ERROR_STORE_KEY, "");
-    if(saved != null && String(saved).length > 0) lastErrorReport = String(saved);
-  }catch(error){
-    print("[Steam Achievements] Could not load saved error report: " + error);
-  }
-}
-
 function copyErrorReport(report){
   if(report == null || String(report).length === 0) return false;
   try{
@@ -319,38 +308,9 @@ function copyErrorReport(report){
   }
 }
 
-function registerErrorCopyButton(){
-  if(errorCopyButtonRegistered || Vars.ui == null || Vars.ui.menufrag == null) return;
-  try{
-    Vars.ui.menufrag.addButton(bundleText("sa.copy-error", "Copy last error"), Icon.copy, function(){
-      if(lastErrorReport == null){
-        Vars.ui.showInfo("There is no saved error report.");
-        return;
-      }
-      copyErrorReport(lastErrorReport);
-    });
-    errorCopyButtonRegistered = true;
-    Events.fire(new ResizeEvent());
-    print("[Steam Achievements] Error-copy menu button registered.");
-  }catch(buttonError){
-    print("[Steam Achievements] Could not register error-copy menu button: " + buttonError);
-  }
-}
-
 function showCopyableError(context, error){
   var report = errorReport(context, error);
-  lastErrorReport = report;
-  try{
-    Core.settings.put(ERROR_STORE_KEY, report);
-    Core.settings.forceSave();
-  }catch(saveError){
-    print("[Steam Achievements] Could not save error report: " + saveError);
-  }
   print(report);
-
-  // Also add a recovery action to the main menu. It remains available if
-  // the error dialog cannot be displayed or the player closes it accidentally.
-  registerErrorCopyButton();
 
   try{
     var dialog = new BaseDialog("UI ERROR");
@@ -378,7 +338,7 @@ function showCopyableError(context, error){
     print(errorReport("Original UI error", error));
     print(errorReport("Error-report dialog failure", dialogError));
     try{
-      Vars.ui.showInfo("The error window could not open. Return to the main menu and press Copy last error.");
+      Vars.ui.showInfo("The error window could not open. The error details were printed to the game log.");
     }catch(ignored){}
   }
 }
@@ -487,31 +447,23 @@ function steamFilterStyle(active){
 
 var steamIconGlowDrawables = {};
 var steamIconGlowSoftDrawables = {};
-function steamIconGlowColor(tier){
-  if(tier === "mythic") return "8c6a2d";
-  if(tier === "legendary") return "99512f";
-  if(tier === "epic") return "704aa0";
-  if(tier === "rare") return "3474a8";
-  if(tier === "uncommon") return "318d83";
-  return "52677d";
-}
-function makeRadialGlowDrawable(hex, soft){
+function makeStripedGoldFrame(soft){
   var pixmap = null;
   try{
     var size = 96;
     pixmap = new Pixmap(size, size);
-    var base = Color.valueOf(hex);
-    var pixel = new Color(base.r, base.g, base.b, 0);
-    var center = (size - 1) / 2;
+    var pixel = new Color(0.0, 0.0, 0.0, 0.0);
+    var gold = Color.valueOf(soft ? "9b702d" : "f2c45e");
+    var bright = Color.valueOf(soft ? "6e5125" : "ffe39a");
     for(var x = 0; x < size; x++){
       for(var y = 0; y < size; y++){
-        var dx = x - center, dy = y - center;
-        var distance = Math.sqrt(dx * dx + dy * dy);
-        // The achievement artwork covers the middle; this paints a halo
-        // just outside its edge instead of tinting the whole icon tile.
-        var ring = Math.exp(-Math.pow((distance - 39) / 7.0, 2));
-        var alpha = Math.max(0, Math.min(1, ring * (soft ? 0.34 : 0.82)));
-        pixel.set(base.r, base.g, base.b, alpha);
+        var edge = Math.min(x, y, size - 1 - x, size - 1 - y);
+        if(edge < 7 || edge > 14) continue;
+        // Diagonal gold bands form a square frame; the center stays transparent.
+        var stripe = ((x + y) % 18) < 7;
+        var color = stripe ? bright : gold;
+        var fade = soft ? 0.48 : (edge < 9 || edge > 12 ? 0.72 : 0.96);
+        pixel.set(color.r, color.g, color.b, fade);
         pixmap.set(x, y, pixel);
       }
     }
@@ -520,29 +472,17 @@ function makeRadialGlowDrawable(hex, soft){
     texture.setWrap(Texture.TextureWrap.clampToEdge);
     return new TextureRegionDrawable(new TextureRegion(texture));
   }finally{
-    if(pixmap != null){
-      try{ pixmap.dispose(); }catch(ignored){}
-    }
+    if(pixmap != null){ try{ pixmap.dispose(); }catch(ignored){} }
   }
 }
-
 function steamIconGlowBackground(tier, soft){
   var cache = soft ? steamIconGlowSoftDrawables : steamIconGlowDrawables;
   if(cache[tier] != null) return cache[tier];
-  var color = steamIconGlowColor(tier);
-  if(soft){
-    if(tier === "mythic") color = "554522";
-    else if(tier === "legendary") color = "5b3829";
-    else if(tier === "epic") color = "44305f";
-    else if(tier === "rare") color = "254e70";
-    else if(tier === "uncommon") color = "24564f";
-    else color = "354758";
-  }
   try{
-    cache[tier] = makeRadialGlowDrawable(color, soft);
+    cache[tier] = makeStripedGoldFrame(soft);
   }catch(error){
     cache[tier] = steamCardBackground(false);
-    print("[Steam Achievements] Radial rarity glow fallback: " + error);
+    print("[Steam Achievements] Striped gold glow fallback: " + error);
   }
   return cache[tier];
 }
@@ -671,7 +611,11 @@ function openAchievements(){
         header.add("[white]" + unlocked + " / " + total + "[]").right();
         header.row();
         header.add("[lightgray]" + percent + "% " + bundleText("sa.unlocked", "unlocked") + "[]").left().growX();
-        header.add("[white]" + bundleText("sa.subtitle", "ACHIEVEMENT COLLECTION") + "[]").right();
+        var medalName = percent >= 100 ? "PLATINUM" : percent >= 75 ? "GOLD" : percent >= 50 ? "SILVER" : percent >= 25 ? "BRONZE" : "—";
+        var medalColor = percent >= 100 ? "dce5ee" : percent >= 75 ? "ffd45e" : percent >= 50 ? "c7d0da" : percent >= 25 ? "c9874b" : "82909e";
+        header.add("[#" + medalColor + "]" + medalName + "[]").right();
+        header.row();
+        header.add("[white]" + bundleText("sa.subtitle", "ACHIEVEMENT COLLECTION") + "[]").left().colspan(2);
         dialog.cont.add(header).growX().padBottom(6).row();
 
         var track = new Table(steamCardBackground(false));
@@ -748,7 +692,7 @@ function addMainMenuButton(){
     // the mobile/desktop menu after the custom button is registered.
     // Use the icon overload so Android creates the same fully styled
     // MobileButton as the built-in menu entries (not a text-only/no-style item).
-    Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), Icon.book, function(){
+    Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), Icon.trophy, function(){
       print("[Steam Achievements] Achievements button pressed.");
       openAchievements();
     });
@@ -801,14 +745,12 @@ function installEventHooks(){
 }
 
 loadProgress();
-loadLastErrorReport();
 
 // The menu fragment may not exist yet when scripts are evaluated.
 // Retry on the main update trigger, then rebuild the menu exactly once.
 try{
   Events.run(Trigger.update, function(){
     addMainMenuButton();
-    registerErrorCopyButton();
   });
 }catch(error){
   print("[Steam Achievements] Could not schedule menu button: " + error);
