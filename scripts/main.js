@@ -1821,7 +1821,8 @@ try{
 safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, function(){
   try{
     installEventHooks();
-    writeDiagnosticLog("Mod loaded; achievements=" + ACHIEVEMENTS.length, null);\n    print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " entries.");
+    writeDiagnosticLog("Mod loaded; achievements=" + ACHIEVEMENTS.length, null);
+    print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " entries.");
   }catch(error){
     print("[Steam Achievements] Initialization error: " + error);
   }
