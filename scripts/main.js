@@ -281,19 +281,23 @@ function showAchievementToast(item, preview){
     container.add(panel).growX();
     overlay.addChild(container);
 
-    // Use Mindustry's scaled UI units and the actual placement-fragment layout.
-    // The palette's info panel grows when a block is selected or hovered, so
-    // its top edge is read every frame instead of guessing a fixed pixel offset.
+    // Anchor to the real build palette, not to a guessed screen offset.
+    // HudFragment builds PlacementFragment last; its full-screen wrapper is
+    // therefore the last HUD child, and its first child is the actual palette.
+    // The palette's height changes when a block is selected or hovered.
     var placementFrame = null;
     if(inGame){
       try{
-        var fragment = Vars.ui.hudfrag.blockfrag;
-        var field = fragment.getClass().getDeclaredField("topTable");
-        field.setAccessible(true);
-        var topTable = field.get(fragment);
-        if(topTable != null) placementFrame = topTable.getParent();
+        var hudChildren = Vars.ui.hudGroup.getChildren();
+        var placementWrapper = hudChildren.get(hudChildren.size - 1);
+        if(placementWrapper != null && placementWrapper.getChildren().size > 0){
+          placementFrame = placementWrapper.getChildren().get(0);
+        }
+        if(placementFrame == null){
+          throw new Error("Placement palette frame was not found");
+        }
       }catch(anchorError){
-        print("[Steam Achievements] Could not access placement layout anchor: " + anchorError);
+        print("[Steam Achievements] Could not locate placement palette: " + anchorError);
       }
     }
 
@@ -303,9 +307,9 @@ function showAchievementToast(item, preview){
         var toastWidth = Math.min(maxWidth, width);
         container.setWidth(toastWidth);
         container.layout();
-        var toastHeight = container.getPrefHeight();
-        container.setHeight(toastHeight);
+        container.setHeight(container.getPrefHeight());
 
+        // Flush against the right edge: no screen margin or guessed pixel offset.
         var x = Math.max(0, width - toastWidth);
         var y = 0;
         if(inGame && placementFrame != null){
@@ -313,12 +317,8 @@ function showAchievementToast(item, preview){
           var point = new Packages.arc.math.geom.Vec2(0, placementFrame.getHeight());
           placementFrame.localToStageCoordinates(point);
           overlay.stageToLocalCoordinates(point);
-          // Keep a small, UI-scaled clearance above the complete build palette.
-          y = Math.max(0, point.y + Packages.arc.util.Scl.scl(6));
-        }else if(inGame){
-          // Safe fallback if a game build changes the internal fragment layout.
-          // This is in scaled UI units, not a screen-height percentage.
-          y = Packages.arc.util.Scl.scl(250);
+          // The popup's bottom edge sits just above the palette's current top edge.
+          y = Math.max(0, point.y + Packages.arc.util.Scl.scl(4));
         }
         container.setPosition(x, y);
       }catch(positionError){
@@ -327,11 +327,9 @@ function showAchievementToast(item, preview){
     }
 
     if(inGame){
-      // Insert immediately before the placement fragment, so the block palette
-      // is drawn above this notification if their screen areas ever overlap.
-      var children = Vars.ui.hudGroup.getChildren();
-      var index = Math.max(0, children.size - 1);
-      Vars.ui.hudGroup.addChildAt(index, overlay);
+      // Draw the toast above the palette; its position is already kept outside
+      // the palette bounds, including while its info panel expands on hover.
+      Vars.ui.hudGroup.addChild(overlay);
     }else{
       Core.scene.add(overlay);
     }
