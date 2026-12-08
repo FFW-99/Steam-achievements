@@ -249,6 +249,58 @@ function findAchievement(id){
   return null;
 }
 
+function showAchievementToast(item){
+  if(item == null) return false;
+  try{
+    var overlay = new Table();
+    overlay.setFillParent(true);
+    overlay.touchable = Touchable.disabled;
+
+    // Steam-style desktop achievement popup: dark slate panel, blue title bar,
+    // achievement artwork, title and description. This is a local Mindustry UI,
+    // not Steam's native overlay (the mod has no Steam API connection).
+    var panel = new Table(steamCardBackground(false));
+    panel.margin(8);
+    panel.defaults().pad(3);
+
+    var header = new Table(steamGradient());
+    header.margin(7);
+    header.add("[white]" + bundleText("sa.toast", "Achievement unlocked") + "[]").left().growX();
+    header.add("[lightgray]MINDUSTRY[]").right();
+    panel.add(header).growX().row();
+
+    var body = new Table();
+    body.image(achievementSprite(item[0])).size(58).pad(6).left();
+    var details = new Table();
+    details.left();
+    details.add("[white]" + achievementName(item) + "[]").left().growX().wrap().row();
+    details.add("[lightgray]" + achievementDescription(item) + "[]").left().growX().wrap().padTop(3).row();
+    body.add(details).growX().left();
+    panel.add(body).growX().row();
+
+    overlay.bottom().right();
+    overlay.add(panel).width(Math.min(420, Math.max(260, Core.graphics.getWidth() - 36))).pad(18).bottom().right();
+    overlay.color.a = 0;
+    overlay.actions(Actions.sequence(
+      Actions.fadeIn(0.2),
+      Actions.delay(4.8),
+      Actions.fadeOut(0.4, Interp.fade),
+      Actions.remove()
+    ));
+    Core.scene.add(overlay);
+    return true;
+  }catch(error){
+    print("[Steam Achievements] Achievement popup failed: " + error);
+    try{
+      Vars.ui.showInfoToast(bundleText("sa.toast", "Achievement unlocked") + ": " + achievementName(item), 4);
+      return true;
+    }catch(fallbackError){
+      print("[Steam Achievements] Achievement toast fallback failed: " + fallbackError);
+      return false;
+    }
+  }
+}
+
 function unlock(id){
   var item = findAchievement(id);
   if(item == null || progress[id]) return false;
@@ -261,9 +313,7 @@ function unlock(id){
   progress[id] = stamp;
   progress.__lastUnlockTime = stamp;
   saveProgress();
-
-  // Do not stack HUD toasts: Android can replace one toast with the next.
-  // The achievement is recorded immediately and appears at the top of the list.
+  showAchievementToast(item);
   return true;
 }
 
@@ -716,6 +766,10 @@ function openAchievements(){
     dialog.setFillParent(true);
     rebuild();
     dialog.buttons.defaults().size(180, 46).pad(4);
+    dialog.buttons.button(bundleText("sa.toast", "Achievement unlocked"), Icon.play, function(){
+      // Preview only: does not touch saved progress or unlock any achievement.
+      showAchievementToast(findAchievement("scrapper"));
+    });
     dialog.buttons.button(bundleText("sa.close", "CLOSE"), steamFilterStyle(false), function(){ dialog.hide(); });
     dialog.closeOnBack();
     dialog.show();
