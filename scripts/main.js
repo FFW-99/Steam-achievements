@@ -169,27 +169,40 @@ var progress = {};
 
 function isRouterLanguage(){
   try{
-    // Mindustry v146 stores the selected language in this setting.
-    // Core.bundle.getLocale() may point at a fallback bundle, so check the
-    // actual user selection first.
-    var selected = String(Core.settings.getString("locale", "default")).toLowerCase();
-    if(selected === "router") return true;
+    // Mindustry stores the selected language in this setting.
+    if(String(Core.settings.getString("locale")).toLowerCase() === "router") return true;
+    var locale = Core.bundle.getLocale();
+    if(locale != null){
+      return String(locale.getLanguage()).toLowerCase() === "router" ||
+        String(locale.toString()).toLowerCase() === "router";
+    }
+  }catch(error){}
+  return false;
+}
+
+// Match Mindustry's Router locale: replace every non-space character with
+// the actual Router block glyph (Iconc.blockRouter), preserving spaces.
+function routerize(value){
+  var source = String(value == null ? "" : value);
+  try{
+    source = Packages.arc.util.Strings.stripColors(source);
+  }catch(colorError){}
+  var symbol;
+  try{
+    symbol = String(Packages.mindustry.gen.Iconc.blockRouter);
+  }catch(iconError){
     try{
-      var locale = Core.bundle.getLocale();
-      if(locale != null){
-        var language = String(locale.getLanguage()).toLowerCase();
-        var localeName = String(locale.toString()).toLowerCase();
-        if(language === "router" || localeName === "router") return true;
-      }
-    }catch(bundleError){}
-    return false;
-  }catch(error){
-    return false;
+      symbol = String(Iconc.blockRouter);
+    }catch(globalIconError){
+      print("[Steam Achievements] Router glyph unavailable: " + globalIconError);
+      return source;
+    }
   }
+  return source.replace(/\\S/g, symbol);
 }
 
 function bundleText(key, fallback){
-  if(isRouterLanguage()) return "Router";
+  if(isRouterLanguage()) return routerize(fallback);
   try{
     var value = Core.bundle.get(key);
     if(value == null || String(value) === key) return fallback;
@@ -221,11 +234,11 @@ function saveProgress(){
 }
 
 function achievementName(item){
-  if(isRouterLanguage()) return "Router";
+  if(isRouterLanguage()) return routerize(item[1]);
   return bundleText("sa.achievement." + item[0] + ".name", item[1]);
 }
 function achievementDescription(item){
-  if(isRouterLanguage()) return "Router";
+  if(isRouterLanguage()) return routerize(item[2]);
   return bundleText("sa.achievement." + item[0] + ".description", item[2]);
 }
 
