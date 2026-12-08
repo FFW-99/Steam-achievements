@@ -1026,7 +1026,8 @@ function installEventHooks(){
   // Mindustry v146 exposes these gameplay actions as Trigger events.
   var triggerAchievements = [
     ["openWiki", "scholar"], ["openConsole", "hackerman"],
-    ["enablePixelation", "classic-mode"], ["unitCommandAttack", "direct-assault"],
+    ["importMod", "modified"], ["enablePixelation", "classic-mode"],
+    ["unitCommandAttack", "direct-assault"], ["unitCommandBoost", "airborne"],
     ["turretCool", "efficiency"], ["forceProjectorBreak", "shields-down"],
     ["shockwaveTowerUse", "neutralized"], ["neoplasmReact", "outbreak"],
     ["exclusionDeath", "listened"], ["suicideBomb", "kamikaze"],
@@ -1136,8 +1137,34 @@ function installEventHooks(){
     if(progress.__stats.maps >= 10) unlock("mapper");
   }, "MapMakeEvent");
 
-  safeEvent(typeof PlayerJoin !== "undefined" ? PlayerJoin : null, function(){
-    unlock("full-experience");
+  safeEvent(typeof MapPublishEvent !== "undefined" ? MapPublishEvent : null, function(){
+    unlock("creator");
+  }, "MapPublishEvent");
+
+  safeEvent(typeof GeneratorPressureExplodeEvent !== "undefined" ? GeneratorPressureExplodeEvent : null, function(){
+    unlock("contamination");
+  }, "GeneratorPressureExplodeEvent");
+
+  safeEvent(typeof SectorLaunchLoadoutEvent !== "undefined" ? SectorLaunchLoadoutEvent : null, function(){
+    unlock("loadout");
+  }, "SectorLaunchLoadoutEvent");
+
+  safeEvent(typeof SectorLaunchEvent !== "undefined" ? SectorLaunchEvent : null, function(){
+    try{
+      if(Vars.state != null && Vars.state.rules != null &&
+        Vars.state.rules.sector != null &&
+        Vars.state.rules.sector.planet != null &&
+        String(Vars.state.rules.sector.planet.name).toLowerCase().indexOf("serpulo") >= 0){
+        var items = Vars.state.rules.sector.info != null ? Vars.state.rules.sector.info.items : null;
+        if(items != null && items.total() >= 10000) unlock("head-start");
+      }
+    }catch(error){ print("[Steam Achievements] Launch loadout check: " + error); }
+  }, "SectorLaunchEvent");
+
+  safeEvent(typeof PlayerJoin !== "undefined" ? PlayerJoin : null, function(event){
+    try{
+      if(Vars.net != null && Vars.net.client()) unlock("full-experience");
+    }catch(error){}
   }, "PlayerJoin");
 }
 
