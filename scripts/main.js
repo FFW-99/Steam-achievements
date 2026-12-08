@@ -379,10 +379,18 @@ function showAchievementToast(item, preview){
         container.layout();
         container.setHeight(container.getPrefHeight());
 
-        // In gameplay, center the notification horizontally at the bottom
-        // edge of the available area above the build palette. Keep the main
-        // menu placement at the bottom-right.
-        var x = inGame ? Math.max(0, (width - toastWidth) / 2) : Math.max(0, width - toastWidth);
+        // Center gameplay notifications against the actual screen center,
+        // not the HUD group's width (which can differ on some device layouts).
+        // Convert the screen-center point into the overlay's local coordinates.
+        var x = Math.max(0, width - toastWidth);
+        if(inGame){
+          var screenRoot = Core.scene.root;
+          var centerPoint = new Packages.arc.math.geom.Vec2(screenRoot.getWidth() / 2, 0);
+          screenRoot.localToStageCoordinates(centerPoint);
+          overlay.stageToLocalCoordinates(centerPoint);
+          x = Math.max(0, centerPoint.x - toastWidth / 2);
+        }
+        // Keep the main-menu placement at the bottom-right.
         var y = 0;
         if(inGame && placementPanel != null){
           placementPanel.validate();
