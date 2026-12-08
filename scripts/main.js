@@ -275,15 +275,16 @@ function showAchievementToast(item, preview){
     body.add(details).growX().left();
     panel.add(body).growX().row();
 
-    // A compact bottom-center card that rises into view like a Steam toast.
+    // Keep the toast in the bottom-right corner. During gameplay, lift it
+    // above the lower-right block palette so it does not cover build controls.
     var container = new Table();
     container.add(panel);
     container.pack();
-    overlay.bottom().center();
-    overlay.add(container).width(Math.min(350, Math.max(230, Core.graphics.getWidth() - 28)))
-      .padBottom(14).bottom().center();
-
     var inGame = Vars.state != null && !Vars.state.isMenu() && Vars.ui != null && Vars.ui.hudGroup != null;
+    overlay.bottom().right();
+    overlay.add(container).width(Math.min(350, Math.max(230, Core.graphics.getWidth() - 28)))
+      .padRight(14).padBottom(inGame ? 190 : 14).bottom().right();
+
     if(inGame){
       // Insert immediately before the placement fragment, so the block palette
       // is drawn above this notification when their screen areas overlap.
