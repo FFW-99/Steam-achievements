@@ -4,3 +4,4 @@ author: FFW
 description: "ru: Добавляет в главное меню Mindustry отдельный каталог достижений в стиле Steam. Просматривайте 87 достижений, отслеживайте прогресс и редкость. Прогресс сохраняется локально; Steam не требуется. Автоматическая разблокировка пока реализована не для всех достижений. eng: Adds a Steam-style achievements menu to Mindustry. Browse 87 achievements and track your progress and rarity. Progress is saved locally; Steam is not required. Automatic unlocking is not yet implemented for every achievement."
 version: 0.1.2
 minGameVersion: 146
+hidden: true
