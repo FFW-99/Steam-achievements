@@ -271,6 +271,8 @@ function achievementName(item){
 }
 function achievementDescription(item){
   if(isRouterLanguage()) return routerize(item[2]);
+  if(!Vars.steam && item[0] === "browser") return saText("Импортируйте свою карту.", "Імпортуйте власну карту.", "Import a custom map.");
+  if(!Vars.steam && item[0] === "creator") return saText("Создайте карту в редакторе.", "Створіть карту в редакторі.", "Make a map in the editor.");
   return bundleText("sa.achievement." + item[0] + ".description", item[2]);
 }
 
@@ -317,179 +319,63 @@ function findAchievement(id){
   return null;
 }
 
-// Cached reference to the actual build-palette panel (not its full-screen wrapper).
-var achievementPlacementFrame = null;
-
-function findAchievementPlacementPanel(root, screenWidth, screenHeight){
-  if(root == null || root.getChildren == null) return null;
-  var best = null;
-  var bestArea = 0;
-  function visit(group, depth){
-    if(group == null || depth > 5 || group.getChildren == null) return;
-    var children = group.getChildren();
-    for(var i = 0; i < children.size; i++){
-      var child = children.get(i);
-      if(child == null) continue;
-      var w = child.getWidth();
-      var h = child.getHeight();
-      // Ignore full-screen wrappers; the build palette itself is a smaller
-      // bottom-right panel. Prefer the largest matching descendant.
-      if(w > 0 && h > 0 && w < screenWidth * 0.9 && h < screenHeight * 0.9){
-        var area = w * h;
-        if(area > bestArea){
-          best = child;
-          bestArea = area;
-        }
-      }
-      if(child.getChildren != null) visit(child, depth + 1);
-    }
-  }
-  visit(root, 0);
-  return best;
+function saText(ru, uk, en){
+  var lang = "";
+  try{ lang = String(Core.bundle.getLocale().getLanguage()); }catch(error){}
+  return lang === "ru" ? ru : lang === "uk" ? uk : en;
 }
 
+// Steam-like popup: slides up, stays, fades out. Works both in the menu and in game.
 function showAchievementToast(item, preview){
   if(item == null) return false;
   try{
-    // Real unlock notifications are only shown during gameplay. The preview
-    // button may also be used from the main menu.
-    if(!preview && (Vars.state == null || Vars.state.isMenu())) return false;
+    var rate = achievementRarity(item[0]);
+    var rare = rate != null && rate <= 10;
+    var inGame = Vars.state != null && !Vars.state.isMenu();
 
     var overlay = new Table();
     overlay.setFillParent(true);
     overlay.touchable = Packages.arc.scene.event.Touchable.disabled;
+    overlay.bottom();
+    if(!inGame) overlay.right();
 
-    var panel = new Table(steamCardBackground(false));
-    panel.margin(7);
-    panel.defaults().pad(3);
+    var panel = new Table(Styles.black6);
+    panel.margin(10);
+    panel.image(saIcon(item[0])).size(52).padRight(12);
+    var caption = rare ? "[#ffd45e]" + saText("Редкое достижение получено!", "Рідкісне досягнення отримано!", "Rare achievement unlocked!") + "[]"
+      : "[#66c0f4]" + saText("Достижение получено!", "Досягнення отримано!", "Achievement unlocked!") + "[]";
+    var text = caption + "\n[white]" + achievementName(item) + "[]";
+    if(rate != null) text += "\n[gray]" + rate.toFixed(1) + "% " + bundleText("sa.players-earned", "of players") + "[]";
+    panel.add(text).width(230).wrap().left();
 
-    var body = new Table();
-    body.image(achievementSprite(item[0])).size(54).pad(5).left();
-    var details = new Table();
-    details.left();
-    details.add("[lightgray]" + bundleText("sa.toast", "Achievement unlocked") + "[]")
-      .left().growX().wrap().row();
-    details.add("[white]" + achievementName(item) + "[]")
-      .left().growX().wrap().padTop(2).row();
-    body.add(details).growX().left();
-    panel.add(body).growX().row();
+    var slot = activeAchievementToasts.length % 4;
+    activeAchievementToasts.push(overlay);
+    overlay.add(panel).pad(8).padBottom(8 + slot * 100);
+    Core.scene.add(overlay);
 
-    var container = new Table();
-    var toastStackEntry = {container:container, overlay:overlay};
-    if(typeof activeAchievementToasts === "undefined") activeAchievementToasts = [];
-    activeAchievementToasts.push(toastStackEntry);
-    var inGame = Vars.state != null && !Vars.state.isMenu() && Vars.ui != null && Vars.ui.hudGroup != null;
-    var maxWidth = 350;
-    container.add(panel).growX();
-    overlay.addChild(container);
-
-    var placementPanel = null;
-    if(inGame){
-      var hudChildren = Vars.ui.hudGroup.getChildren();
-      var placementWrapper = hudChildren.get(hudChildren.size - 1);
-      placementPanel = findAchievementPlacementPanel(
-        placementWrapper,
-        Vars.ui.hudGroup.getWidth(),
-        Vars.ui.hudGroup.getHeight()
-      );
-      if(placementPanel == null){
-        throw new Error("Build palette panel was not found");
-      }
-      achievementPlacementFrame = placementPanel;
-    }
-
-    function updateToastPosition(){
-      try{
-        var parent = inGame ? Vars.ui.hudGroup : Core.scene.root;
-        var width = Math.max(1, parent.getWidth());
-        var height = Math.max(1, parent.getHeight());
-        overlay.setSize(width, height);
-        overlay.setPosition(0, 0);
-
-        var toastWidth = Math.min(maxWidth, width);
-        container.setWidth(toastWidth);
-        container.layout();
-        container.setHeight(container.getPrefHeight());
-
-        // Center gameplay notifications against the actual screen center,
-        // not the HUD group's width (which can differ on some device layouts).
-        // Convert the screen-center point into the overlay's local coordinates.
-        var x = Math.max(0, width - toastWidth);
-        if(inGame){
-          var screenRoot = Core.scene.root;
-          var centerPoint = new Packages.arc.math.geom.Vec2(screenRoot.getWidth() / 2, 0);
-          screenRoot.localToStageCoordinates(centerPoint);
-          overlay.stageToLocalCoordinates(centerPoint);
-          x = Math.max(0, centerPoint.x - toastWidth / 2);
-        }
-        // Keep the main-menu placement at the bottom-right.
-        var y = 0;
-        if(inGame && placementPanel != null){
-          placementPanel.validate();
-          var point = new Packages.arc.math.geom.Vec2(placementPanel.getWidth(), placementPanel.getHeight());
-          placementPanel.localToStageCoordinates(point);
-          overlay.stageToLocalCoordinates(point);
-          y = Math.max(0, point.y + Scl.scl(4));
-        }
-        var stackIndex = activeAchievementToasts.indexOf(toastStackEntry);
-        if(stackIndex < 0) stackIndex = 0;
-        // New notifications are stacked upward by the real heights of all
-        // earlier cards, so wrapped text cannot make cards overlap.
-        var stackOffset = 0;
-        for(var stackItem = 0; stackItem < stackIndex; stackItem++){
-          stackOffset += activeAchievementToasts[stackItem].container.getHeight() + Scl.scl(8);
-        }
-        y += stackOffset;
-        container.setPosition(x, y);
-      }catch(positionError){
-        print("[Steam Achievements] Toast positioning failed: " + positionError);
-      }
-    }
-
-    if(inGame){
-      // Draw the build palette after the toast so it always remains in front.
-      var hudChildren = Vars.ui.hudGroup.getChildren();
-      var paletteIndex = Math.max(0, hudChildren.size - 1);
-      Vars.ui.hudGroup.addChildAt(paletteIndex, overlay);
-    }else{
-      Core.scene.add(overlay);
-    }
-
-    updateToastPosition();
-    overlay.update(updateToastPosition);
-
-    var height = container.getPrefHeight();
-    container.setTranslation(0, -height);
-    container.color.a = 0;
-    if(!preview) Sounds.message.play();
-    container.actions(Packages.arc.scene.actions.Actions.sequence(
-      Packages.arc.scene.actions.Actions.parallel(
-        Packages.arc.scene.actions.Actions.translateBy(0, height, 0.65, Packages.arc.math.Interp.fade),
-        Packages.arc.scene.actions.Actions.fadeIn(0.65)
-      ),
-      Packages.arc.scene.actions.Actions.delay(3.6),
-      Packages.arc.scene.actions.Actions.parallel(
-        Packages.arc.scene.actions.Actions.translateBy(0, -height, 0.35, Packages.arc.math.Interp.fade),
-        Packages.arc.scene.actions.Actions.fadeOut(0.35)
-      ),
-      Packages.arc.scene.actions.Actions.run(function(){
-        overlay.remove();
-        var stackIndex = activeAchievementToasts.indexOf(toastStackEntry);
-        if(stackIndex >= 0) activeAchievementToasts.splice(stackIndex, 1);
-      })
-    ));
+    panel.color.a = 0;
+    panel.setTranslation(0, -80);
+    panel.actions(
+      Actions.sequence(
+        Actions.parallel(Actions.fadeIn(0.5), Actions.translateBy(0, 80, 0.5)),
+        Actions.delay(3.5),
+        Actions.fadeOut(0.5),
+        Actions.run(run(function(){
+          overlay.remove();
+          var index = activeAchievementToasts.indexOf(overlay);
+          if(index >= 0) activeAchievementToasts.splice(index, 1);
+        }))
+      )
+    );
+    Sounds.message.play();
     return true;
   }catch(error){
-    print("[Steam Achievements] Achievement popup failed: " + error);
-    try{
-      Vars.ui.showInfoToast(bundleText("sa.toast", "Achievement unlocked") + ": " + achievementName(item), 4);
-      return true;
-    }catch(fallbackError){
-      print("[Steam Achievements] Achievement toast fallback failed: " + fallbackError);
-      return false;
-    }
+    writeDiagnosticLog("Achievement popup failed", error);
+    try{ Vars.ui.showInfoToast(achievementName(item), 4); }catch(ignored){}
+    return false;
   }
 }
+
 function unlock(id){
   var item = findAchievement(id);
   if(item == null || progress[id]) return false;
@@ -503,6 +389,7 @@ function unlock(id){
   progress.__lastUnlockTime = stamp;
   saveProgress();
   try{ Core.settings.forceSave(); }catch(error){ print("[Steam Achievements] Save failed: " + error); }
+  refreshTrophy();
   showAchievementToast(item);
   return true;
 }
@@ -544,6 +431,16 @@ function achievementDate(id){
   }catch(error){ return ""; }
 }
 
+function saIcon(id){
+  var name = String(ACHIEVEMENT_SPRITES[id] || "router");
+  var content = Vars.content.block(name);
+  if(content == null) content = Vars.content.unit(name);
+  if(content == null) content = Vars.content.item(name);
+  if(content == null) content = Vars.content.liquid(name);
+  if(content == null) content = Blocks.router;
+  return content.uiIcon;
+}
+
 function buildAchievementRows(list, filter){
   var ordered = orderedAchievements(), shown = 0;
   for(var i = 0; i < ordered.length; i++){
@@ -560,6 +457,8 @@ function buildAchievementRows(list, filter){
     // Step 1 of the Steam look: each achievement on its own dark card.
     var card = new Table(Styles.black6);
     card.margin(10);
+    // Step 2: game sprite as the achievement icon.
+    card.image(saIcon(item[0])).size(48).padRight(12);
     card.add(line).left().growX().wrap();
     list.add(card).growX().pad(3).row();
     shown++;
@@ -795,14 +694,192 @@ function rarityLabel(value){
   return bundleText("sa.rarity-common", "COMMON");
 }
 
-// Simple window: opens at once, without gradients, search or animations.
+// ===== Steam-style window =====
+var SA_PENDING_KEY = "steam-achievements.ui-pending.v7";
+var SA_SAFE_KEY = "steam-achievements.ui-safe.v7";
+
+// If the game died while the full window was opening, use the basic one from then on.
 function openAchievements(){
+  try{
+    if(String(Core.settings.getString(SA_PENDING_KEY, "0")) === "1") Core.settings.put(SA_SAFE_KEY, "1");
+    if(String(Core.settings.getString(SA_SAFE_KEY, "0")) === "1"){
+      openAchievementsBasic();
+      return;
+    }
+    Core.settings.put(SA_PENDING_KEY, "1");
+    Core.settings.forceSave();
+    openAchievementsSteam();
+    Timer.schedule(run(function(){
+      Core.settings.put(SA_PENDING_KEY, "0");
+      Core.settings.forceSave();
+    }), 3);
+  }catch(error){
+    writeDiagnosticLog("Opening achievements window failed", error);
+    showCopyableError("Could not open achievements window", error);
+  }
+}
+
+function saFill(hex){
+  return Tex.whiteui.tint(Color.valueOf(hex));
+}
+
+function saBar(parent, fraction, width, height){
+  var bar = new Table();
+  var done = Math.max(0, Math.min(1, fraction)) * width;
+  bar.left();
+  if(done >= 1) bar.image(Tex.whiteui).color(Color.valueOf("1a9fff")).width(done).height(height);
+  if(width - done >= 1) bar.image(Tex.whiteui).color(Color.valueOf("3d4450")).width(width - done).height(height);
+  parent.add(bar).left().padTop(4).row();
+}
+
+function saDateTime(id){
+  var date = new Date(Number(progress[id]));
+  var hours = String(date.getHours()), minutes = String(date.getMinutes());
+  if(hours.length < 2) hours = "0" + hours;
+  if(minutes.length < 2) minutes = "0" + minutes;
+  return achievementDate(id) + "  " + hours + ":" + minutes;
+}
+
+function saCard(list, item, width){
+  var id = item[0];
+  var done = !!progress[id];
+  var rate = achievementRarity(id);
+  var rare = rate != null && rate <= 10;
+  var textWidth = width - 100;
+
+  var card = new Table(saFill(done ? "2a3f55" : "23262e"));
+  card.left();
+  card.margin(8);
+
+  var tile = new Table(saFill("171d25"));
+  tile.image(saIcon(id)).size(44).color(done ? Color.white : Color.valueOf("6b7380"));
+  var holder = new Table();
+  holder.add(tile).size(52);
+  if(rare){
+    // Pulsing gold glow behind the icon of rare achievements.
+    var glow = new Image(Tex.whiteui);
+    glow.setColor(Color.valueOf("ffd45e"));
+    glow.actions(Actions.forever(Actions.sequence(Actions.alpha(0.25, 0.9), Actions.alpha(1, 0.9))));
+    card.stack(glow, holder).size(60).top().padRight(12);
+  }else{
+    card.add(holder).size(60).top().padRight(12);
+  }
+
+  var info = new Table();
+  info.left();
+  info.add((done ? "[white]" : "[#c6d4df]") + achievementName(item) + "[]").width(textWidth).wrap().left().row();
+  info.add("[#8f98a0]" + achievementDescription(item) + "[]").width(textWidth).wrap().left().row();
+  var counter = achievementProgressText(id);
+  if(!done && counter != null){
+    var parts = counter.split(" / ");
+    var current = Number(parts[0].replace(/,/g, ""));
+    var target = Number(parts[1].replace(/,/g, ""));
+    saBar(info, current / target, Math.min(textWidth, 260), 6);
+    info.add("[#8f98a0]" + counter + "[]").left().row();
+  }
+  if(rate != null){
+    info.add((rare ? "[#ffd45e]" : "[#67707b]") + rate.toFixed(1) + "% " +
+      bundleText("sa.players-earned", "of players") + "[]").width(textWidth).wrap().left().padTop(2).row();
+  }
+  if(done){
+    info.add("[#66c0f4]" + bundleText("sa.status-unlocked", "UNLOCKED") + "  " + saDateTime(id) + "[]")
+      .width(textWidth).wrap().left().padTop(2).row();
+  }
+  card.add(info).width(textWidth).left().top();
+  list.add(card).width(width).padBottom(4).row();
+}
+
+function saRenderList(list, filter, query, width){
+  list.clearChildren();
+  var ordered = orderedAchievements();
+  var shown = 0;
+  for(var i = 0; i < ordered.length; i++){
+    var item = ordered[i];
+    var done = !!progress[item[0]];
+    if(filter === "unlocked" && !done) continue;
+    if(filter === "locked" && done) continue;
+    if(query.length > 0 &&
+      (achievementName(item) + " " + achievementDescription(item)).toLowerCase().indexOf(query) < 0) continue;
+    saCard(list, item, width);
+    shown++;
+  }
+  if(shown === 0) list.add("[#8f98a0]" + bundleText("sa.empty-search", "No matching achievements.") + "[]").pad(20).row();
+}
+
+function openAchievementsSteam(){
+  var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
+  var width = Math.max(260, Math.min(Core.graphics.getWidth() / Scl.scl(1) - 40, 760));
+  var filter = "all";
+  var query = "";
+  var total = ACHIEVEMENTS.length;
+  var unlocked = countUnlocked();
+
+  var page = new Table(saFill("1b2838"));
+  page.margin(8);
+
+  var header = new Table(saFill("171a21"));
+  header.left();
+  header.margin(10);
+  header.image(achievementTrophyIcon()).size(64).padRight(12);
+  var title = new Table();
+  title.left();
+  title.add("[white]Mindustry[]").left().row();
+  title.add("[#c6d4df]" + unlocked + " / " + total + " (" + Math.floor(unlocked * 100 / total) + "%) " +
+    bundleText("sa.unlocked", "unlocked") + "[]").width(width - 110).wrap().left().row();
+  saBar(title, unlocked / total, width - 110, 8);
+  header.add(title).left();
+  page.add(header).width(width).padBottom(6).row();
+
+  var list = new Table();
+  var tabs = new Table();
+  var group = new ButtonGroup();
+  function addTab(key, text){
+    tabs.button(text, Styles.flatTogglet, function(){
+      filter = key;
+      saRenderList(list, filter, query, width);
+    }).group(group).checked(key === filter).size(width / 3, 44);
+  }
+  addTab("all", bundleText("sa.filter-all", "ALL"));
+  addTab("unlocked", bundleText("sa.filter-unlocked", "UNLOCKED"));
+  addTab("locked", bundleText("sa.filter-locked", "LOCKED"));
+  page.add(tabs).width(width).row();
+
+  var search = new Table();
+  search.image(Icon.zoom).size(28).padRight(6);
+  search.field("", function(value){
+    query = String(value).toLowerCase().trim();
+    saRenderList(list, filter, query, width);
+  }).width(width - 40);
+  page.add(search).width(width).padTop(4).padBottom(8).row();
+
+  saRenderList(list, filter, query, width);
+  page.add(list).width(width).top().row();
+
+  dialog.cont.pane(function(p){
+    p.add(page).top();
+  }).grow().scrollX(false);
+  dialog.addCloseButton();
+  dialog.buttons.button(saText("Пример", "Приклад", "Preview"), Icon.play, function(){
+    // Rare one, so the gold variant of the popup can be seen too.
+    showAchievementToast(findAchievement("lethal-payload"), true);
+  }).size(210, 64);
+  dialog.show();
+}
+
+// Fallback window.
+function openAchievementsBasic(){
   try{
     var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
     var list = new Table();
     list.top();
     buildAchievementRows(list, "all");
-    dialog.cont.add(countUnlocked() + " / " + ACHIEVEMENTS.length).pad(8).row();
+    var unlocked = countUnlocked(), total = ACHIEVEMENTS.length;
+    var header = new Table(Styles.black6);
+    header.margin(12);
+    header.image(Blocks.coreNucleus.uiIcon).size(56).padRight(12);
+    header.add("Mindustry\n[#66c0f4]" + unlocked + " / " + total + " (" +
+      Math.floor(unlocked * 100 / total) + "%) " + bundleText("sa.unlocked", "unlocked") + "[]").left().growX();
+    dialog.cont.add(header).growX().pad(4).row();
     dialog.cont.pane(function(p){
       p.add(list).growX().top();
     }).grow().scrollX(false);
@@ -814,234 +891,48 @@ function openAchievements(){
   }
 }
 
-// The styled window is kept here but not used until the crash is found.
-function openAchievementsStyled(){
-  try{
-    var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
-    var activeFilter = "all";
-
-    function addAchievementCard(parent, item){
-      var isUnlocked = !!progress[item[0]];
-      // All conditions stay visible, including those for secret achievements.
-      var hidden = false;
-      var title = achievementName(item);
-      var description = achievementDescription(item);
-      var rate = achievementRarity(item[0]);
-      var tier = rarityTier(rate);
-      // Steam marks achievements below 10% global unlock rate as rare.
-      // Keep the animated halo only for that rare group, not common awards.
-      var glow = rate != null && rate <= 14.0;
-      var glowColor = achievementRarityColor(rate);
-
-      // Match Steam presentation: keep the card neutral; rarity glow belongs to the icon only.
-      var card = new Table(steamCardBackground(false));
-      card.margin(7);
-      card.defaults().pad(3);
-
-      if(hidden){
-        var secretBadge = new Table(steamSecretBackground());
-        secretBadge.image(Icon.lock).size(23).color(Color.valueOf("c4b0e8")).padRight(2);
-        secretBadge.add("[white]?[]").center();
-        card.add(secretBadge).size(48, 48).padRight(10);
-      }else{
-        var iconFrame = new Table(glow ? steamIconGlowBackground(tier, false) : steamCardBackground(false));
-        iconFrame.image(achievementSprite(item[0])).size(40).color(isUnlocked ? Color.white : Color.valueOf("8d9aa7"));
-        if(glow){
-          // Rare achievements get a gentle breathing glow, like Steam's rarity treatment.
-          // Only the small icon tile changes; no color is applied to the card or text.
-          iconFrame.update(function(){
-            try{
-              var pulse = (Math.sin(Core.graphics.getFrameId() / 18) + 1) / 2;
-              iconFrame.setBackground(steamIconGlowBackground(tier, pulse < 0.5));
-            }catch(error){}
-          });
-        }
-        card.add(iconFrame).size(56, 56).padRight(10);
-      }
-
-      var info = new Table();
-      info.left();
-      info.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().growX().row();
-      info.add("[gray]" + description + "[]").left().growX().wrap().row();
-      var counterText = achievementProgressText(item[0]);
-      if(counterText != null){
-        info.add("[lightgray]" + counterText + "[]").left().padTop(3).row();
-      }
-      var rarityText = rate == null ? "?" : rate.toFixed(1) + "%";
-      info.add("[" + (glow ? "accent" : "lightgray") + "]" + rarityText + " " + bundleText("sa.players-earned", "OF PLAYERS") + "  ·  " + rarityLabel(rate) + "[]").left().padTop(4).row();
-      card.add(info).growX().left();
-
-      var right = new Table();
-      right.right();
-      right.add((isUnlocked ? "[accent]" : "[gray]") + (isUnlocked ? bundleText("sa.status-unlocked", "UNLOCKED") : bundleText("sa.status-locked", "LOCKED")) + "[]").right().row();
-      if(isUnlocked) right.add("[lightgray]" + achievementDate(item[0]) + "[]").right().row();
-      card.add(right).width(104).right();
-
-      parent.add(card).growX().pad(3).row();
-    }
-
-    var searchQuery = "";
-    var list = new Table();
-    // Keep the first rows anchored to the top of the scrollable list.
-    list.left().top();
-
-    function renderList(){
-      list.clearChildren();
-      var ordered = orderedAchievements();
-      var shown = 0;
-      for(var i = 0; i < ordered.length; i++){
-        var item = ordered[i];
-        var isUnlocked = !!progress[item[0]];
-        if(activeFilter === "unlocked" && !isUnlocked) continue;
-        if(activeFilter === "locked" && isUnlocked) continue;
-        var searchable = (achievementName(item) + " " + achievementDescription(item)).toLowerCase();
-        if(searchQuery.length > 0 && searchable.indexOf(searchQuery) < 0) continue;
-        addAchievementCard(list, item);
-        shown++;
-      }
-      if(shown === 0){
-        var empty = new Table(steamCardBackground(false));
-        empty.margin(18);
-        empty.add("[lightgray]" + bundleText("sa.empty-search", "No matching achievements.") + "[]").center();
-        list.add(empty).growX().pad(8).row();
-      }
-    }
-
-    function rebuild(){
-      try{
-        dialog.cont.clearChildren();
-        dialog.cont.margin(10);
-        dialog.cont.defaults().pad(4);
-
-        var unlocked = countUnlocked();
-        var total = ACHIEVEMENTS.length;
-        var percent = Math.round(unlocked * 100 / total);
-
-        var header = new Table(steamGradient());
-        header.margin(16);
-        header.add("[white]" + bundleText("sa.header", "MINDUSTRY  /  ACHIEVEMENTS") + "[]").left().growX();
-        header.add("[white]" + unlocked + " / " + total + "[]").right();
-        header.row();
-        header.add("[lightgray]" + percent + "% " + bundleText("sa.unlocked", "unlocked") + "[]").left().growX();
-        var medalName = percent >= 100 ? bundleText("sa.medal-platinum", "PLATINUM") : percent >= 75 ? bundleText("sa.medal-gold", "GOLD") : percent >= 50 ? bundleText("sa.medal-silver", "SILVER") : percent >= 25 ? bundleText("sa.medal-bronze", "BRONZE") : "—";
-        var medalColor = percent >= 100 ? "dce5ee" : percent >= 75 ? "ffd45e" : percent >= 50 ? "c7d0da" : percent >= 25 ? "c9874b" : "82909e";
-        header.add("[#" + medalColor + "]" + medalName + "[]").right();
-        header.row();
-        header.add("[white]" + bundleText("sa.subtitle", "ACHIEVEMENT COLLECTION") + "[]").left().colspan(2);
-        dialog.cont.add(header).growX().padBottom(6).row();
-
-        var track = new Table(steamCardBackground(false));
-        track.margin(2);
-        var trackWidth = Math.max(120, Core.graphics.getWidth() - 100);
-        var fillWidth = Math.max(2, trackWidth * percent / 100);
-        var fill = new Table(steamGradient());
-        fill.add("").height(9).growX();
-        track.add(fill).width(fillWidth).height(11).left();
-        track.add().growX();
-        dialog.cont.add(track).growX().height(13).padLeft(8).padRight(8).row();
-
-        // Search is kept separate from the result list, so typing never loses focus.
-        var searchBar = new Table(steamCardBackground(false));
-        searchBar.margin(5);
-        searchBar.image(Icon.zoom).size(22).color(Color.valueOf("8fa6ba")).padLeft(7).padRight(5);
-        var searchField = searchBar.field(searchQuery, steamSearchFieldStyle(), function(value){
-          searchQuery = String(value).toLowerCase().trim();
-          renderList();
-        }).growX().height(42).padRight(8).get();
-        searchField.setMessageText(bundleText("sa.search-label", "Search achievements..."));
-        dialog.cont.add(searchBar).growX().padTop(7).row();
-
-        var filters = new Table();
-        filters.defaults().height(42).pad(3);
-        filters.button(bundleText("sa.filter-all", "ALL"), steamFilterStyle(activeFilter === "all"), function(){
-          activeFilter = "all";
-          rebuild();
-        }).growX();
-        filters.button(bundleText("sa.filter-unlocked", "UNLOCKED"), steamFilterStyle(activeFilter === "unlocked"), function(){
-          activeFilter = "unlocked";
-          rebuild();
-        }).growX();
-        filters.button(bundleText("sa.filter-locked", "LOCKED"), steamFilterStyle(activeFilter === "locked"), function(){
-          activeFilter = "locked";
-          rebuild();
-        }).growX();
-        dialog.cont.add(filters).growX().padTop(5).padBottom(5).row();
-
-        renderList();
-        // Explicitly reset the achievement pane to its top after rebuilding.
-        // This prevents the first unlocked achievement from appearing halfway
-        // down when the dialog/pane is rebuilt on mobile.
-        var achievementPane = dialog.cont.pane(function(p){
-          p.add(list).growX().top();
-        }).grow().scrollX(false).get();
-        dialog.cont.row();
-        achievementPane.layout();
-        achievementPane.setScrollY(0);
-      }catch(error){
-        try{ dialog.hide(); }catch(ignored){}
-        writeDiagnosticLog("Achievements UI rebuild failed", error);
-        showCopyableError("Achievements window UI failed while rebuilding", error);
-      }
-    }
-
-    dialog.setFillParent(true);
-    rebuild();
-    dialog.buttons.defaults().size(180, 46).pad(4);
-    dialog.buttons.button(bundleText("sa.preview", bundleText("sa.toast", "Achievement unlocked")), Icon.play, function(){
-      // Close the modal first: otherwise it covers the toast in the menu.
-      // This is only a visual preview and never changes achievement progress.
-      dialog.hide();
-      Core.app.post(function(){
-        showAchievementToast(findAchievement("scrapper"), true);
-      });
-    });
-    dialog.buttons.button(bundleText("sa.close", "CLOSE"), steamFilterStyle(false), function(){ dialog.hide(); });
-    dialog.closeOnBack();
-    dialog.show();
-  }catch(error){
-    writeDiagnosticLog("Opening achievements window failed", error);
-    showCopyableError("Could not open achievements window", error);
-  }
-}
-
 var achievementsButtonRegistered = false;
 var achievementsTrophyDrawable = null;
-function achievementTrophyIcon(){
-  if(achievementsTrophyDrawable != null) return achievementsTrophyDrawable;
-  var pixmap = null;
-  try{
-    pixmap = new Pixmap(32, 32);
-    var percent = ACHIEVEMENTS.length > 0 ? Math.floor(countUnlocked() * 100 / ACHIEVEMENTS.length) : 0;
-    var medalHex = percent >= 100 ? "dce5ee" : percent >= 75 ? "ffd45e" : percent >= 50 ? "c7d0da" : percent >= 25 ? "c9874b" : "82909e";
-    var lightHex = percent >= 100 ? "ffffff" : percent >= 75 ? "fff0a8" : percent >= 50 ? "edf2f7" : percent >= 25 ? "e5ad73" : "aab5c0";
-    var gold = Color.valueOf(medalHex);
-    var light = Color.valueOf(lightHex);
-    function rect(x, y, w, h, color){
-      for(var px = x; px < x + w; px++){
-        for(var py = y; py < y + h; py++) pixmap.set(px, py, color);
-      }
+var achievementsTrophyColor = null;
+
+// Grey below 25%, copper from 25%, silver from 50%, gold from 75%.
+function trophyColor(){
+  var percent = countUnlocked() * 100 / ACHIEVEMENTS.length;
+  return percent >= 75 ? "ffd45e" : percent >= 50 ? "d5dde6" : percent >= 25 ? "c9874b" : "82909e";
+}
+
+function trophyRegion(hex){
+  var pixmap = new Pixmap(32, 32);
+  var color = Color.valueOf(hex);
+  var shapes = [[9,5,14,3],[10,8,12,4],[11,12,10,4],[13,16,6,3],[4,7,5,3],[4,10,3,5],[7,13,3,3],
+    [23,7,5,3],[25,10,3,5],[22,13,3,3],[14,19,4,5],[11,24,10,3],[8,27,16,3]];
+  for(var i = 0; i < shapes.length; i++){
+    var r = shapes[i];
+    for(var x = r[0]; x < r[0] + r[2]; x++){
+      for(var y = r[1]; y < r[1] + r[3]; y++) pixmap.set(x, y, color);
     }
-    // Small, readable cup silhouette at the menu's standard icon size.
-    rect(9, 5, 14, 3, light);
-    rect(10, 8, 12, 4, gold);
-    rect(11, 12, 10, 4, gold);
-    rect(13, 16, 6, 3, gold);
-    rect(4, 7, 5, 3, gold);
-    rect(4, 10, 3, 5, gold);
-    rect(7, 13, 3, 3, gold);
-    rect(23, 7, 5, 3, gold);
-    rect(25, 10, 3, 5, gold);
-    rect(22, 13, 3, 3, gold);
-    rect(14, 19, 4, 5, gold);
-    rect(11, 24, 10, 3, gold);
-    rect(8, 27, 16, 3, light);
-    var texture = new Texture(pixmap);
-    texture.setFilter(Texture.TextureFilter.linear);
-    texture.setWrap(Texture.TextureWrap.clampToEdge);
-    achievementsTrophyDrawable = new TextureRegionDrawable(new TextureRegion(texture));
-    return achievementsTrophyDrawable;
-  }finally{
-    if(pixmap != null){ try{ pixmap.dispose(); }catch(ignored){} }
+  }
+  var region = new TextureRegion(new Texture(pixmap));
+  pixmap.dispose();
+  return region;
+}
+
+function achievementTrophyIcon(){
+  if(achievementsTrophyDrawable == null){
+    achievementsTrophyColor = trophyColor();
+    achievementsTrophyDrawable = new TextureRegionDrawable(trophyRegion(achievementsTrophyColor));
+  }
+  return achievementsTrophyDrawable;
+}
+
+// The menu button keeps this drawable, so changing its picture recolours the cup at once.
+function refreshTrophy(){
+  try{
+    if(achievementsTrophyDrawable == null || achievementsTrophyColor === trophyColor()) return;
+    achievementsTrophyColor = trophyColor();
+    achievementsTrophyDrawable.setRegion(trophyRegion(achievementsTrophyColor));
+  }catch(error){
+    writeDiagnosticLog("Trophy colour update failed", error);
   }
 }
 
@@ -1177,6 +1068,7 @@ function installNativeAchievementConditions(){
       }
     }catch(workshopError){}
     checkResearch();
+    if(!Vars.steam && Vars.maps.customMaps().size > 0) unlock("browser");
     if(Items.titanium.unlocked()) unlock("material-i");
     if(Items.thorium.unlocked()) unlock("material-ii");
     if(!Planets.serpulo.sectors.contains(function(sec){ return !sec.isCaptured(); })) unlock("global-domination");
@@ -1531,6 +1423,7 @@ function installNativeAchievementConditions(){
         if(changed) saveProgress();
 
         if(isRouterLanguage()) unlock("hidden-87");
+        if(!Vars.steam && Vars.maps.customMaps().size > 0) unlock("browser");
         try{
           var routerGlyph = String(Blocks.router.emoji());
           if(String(Core.bundle.get("ok")) === routerGlyph + routerGlyph) unlock("hidden-87");
@@ -1675,6 +1568,10 @@ function installEventHooks(){
     saveProgress();
     if(progress.__stats.maps >= 10) unlock("mapper");
   }, "MapMakeEvent");
+
+  safeEvent(typeof MapMakeEvent !== "undefined" ? MapMakeEvent : null, function(){
+    if(!Vars.steam) unlock("creator");
+  }, "MapMakeCreator");
 
   safeEvent(typeof MapPublishEvent !== "undefined" ? MapPublishEvent : null, function(){
     unlock("creator");
