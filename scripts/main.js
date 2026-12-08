@@ -249,9 +249,36 @@ function findAchievement(id){
   return null;
 }
 
-// Cached reference to the actual build-palette frame. Keeping this reference
-// avoids mistaking an already-visible toast for the palette on subsequent unlocks.
+// Cached reference to the actual build-palette panel (not its full-screen wrapper).
 var achievementPlacementFrame = null;
+
+function findAchievementPlacementPanel(root, screenWidth, screenHeight){
+  if(root == null || root.getChildren == null) return null;
+  var best = null;
+  var bestArea = 0;
+  function visit(group, depth){
+    if(group == null || depth > 5 || group.getChildren == null) return;
+    var children = group.getChildren();
+    for(var i = 0; i < children.size; i++){
+      var child = children.get(i);
+      if(child == null) continue;
+      var w = child.getWidth();
+      var h = child.getHeight();
+      // Ignore full-screen wrappers; the build palette itself is a smaller
+      // bottom-right panel. Prefer the largest matching descendant.
+      if(w > 0 && h > 0 && w < screenWidth * 0.9 && h < screenHeight * 0.9){
+        var area = w * h;
+        if(area > bestArea){
+          best = child;
+          bestArea = area;
+        }
+      }
+      if(child.getChildren != null) visit(child, depth + 1);
+    }
+  }
+  visit(root, 0);
+  return best;
+}
 
 function showAchievementToast(item, preview){
   if(item == null) return false;
@@ -285,35 +312,23 @@ function showAchievementToast(item, preview){
     container.add(panel).growX();
     overlay.addChild(container);
 
-    // Anchor to the real build palette, not to a guessed screen offset.
-    // HudFragment builds PlacementFragment last; its full-screen wrapper is
-    // therefore the last HUD child, and its first child is the actual palette.
-    // The palette's height changes when a block is selected or hovered.
-    var placementFrame = null;
+    var placementPanel = null;
     if(inGame){
-      try{
-        if(achievementPlacementFrame == null || achievementPlacementFrame.getParent() == null){
-          var hudChildren = Vars.ui.hudGroup.getChildren();
-          // PlacementFragment is built last in Mindustry v146's HudFragment.
-          var placementWrapper = hudChildren.get(hudChildren.size - 1);
-          if(placementWrapper != null && placementWrapper.getChildren().size > 0){
-            achievementPlacementFrame = placementWrapper.getChildren().get(0);
-          }
-        }
-        placementFrame = achievementPlacementFrame;
-        if(placementFrame == null){
-          throw new Error("Placement palette frame was not found");
-        }
-      }catch(anchorError){
-        print("[Steam Achievements] Could not locate placement palette: " + anchorError);
-        throw anchorError;
+      var hudChildren = Vars.ui.hudGroup.getChildren();
+      var placementWrapper = hudChildren.get(hudChildren.size - 1);
+      placementPanel = findAchievementPlacementPanel(
+        placementWrapper,
+        Vars.ui.hudGroup.getWidth(),
+        Vars.ui.hudGroup.getHeight()
+      );
+      if(placementPanel == null){
+        throw new Error("Build palette panel was not found");
       }
+      achievementPlacementFrame = placementPanel;
     }
 
     function updateToastPosition(){
       try{
-        // A HUD child is not guaranteed to have been laid out at the moment it
-        // is inserted. Keep the overlay explicitly matched to its real parent.
         var parent = inGame ? Vars.ui.hudGroup : Core.scene.root;
         var width = Math.max(1, parent.getWidth());
         var height = Math.max(1, parent.getHeight());
@@ -325,15 +340,15 @@ function showAchievementToast(item, preview){
         container.layout();
         container.setHeight(container.getPrefHeight());
 
-        // Always pin the toast to the actual right edge of the screen.
+        // Right edge in every mode. In-game, lift only to the actual top edge
+        // of the compact build palette panel, keeping the toast bottom-right.
         var x = Math.max(0, width - toastWidth);
         var y = 0;
-        if(inGame && placementFrame != null){
-          placementFrame.validate();
-          var point = new Packages.arc.math.geom.Vec2(placementFrame.getWidth(), placementFrame.getHeight());
-          placementFrame.localToStageCoordinates(point);
+        if(inGame && placementPanel != null){
+          placementPanel.validate();
+          var point = new Packages.arc.math.geom.Vec2(placementPanel.getWidth(), placementPanel.getHeight());
+          placementPanel.localToStageCoordinates(point);
           overlay.stageToLocalCoordinates(point);
-          // Keep the toast directly above the build palette, aligned to its right edge.
           y = Math.max(0, point.y + Packages.arc.util.Scl.scl(4));
         }
         container.setPosition(x, y);
@@ -343,8 +358,7 @@ function showAchievementToast(item, preview){
     }
 
     if(inGame){
-      // Keep the build palette above the toast in the draw order. During the
-      // slide-in animation any temporary overlap stays behind the palette.
+      // Draw the build palette after the toast so it always remains in front.
       var hudChildren = Vars.ui.hudGroup.getChildren();
       var paletteIndex = Math.max(0, hudChildren.size - 1);
       Vars.ui.hudGroup.addChildAt(paletteIndex, overlay);
