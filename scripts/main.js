@@ -697,7 +697,10 @@ function rarityLabel(value){
 // ===== Steam-style window, built part by part with a crash log =====
 // A native crash leaves no game log, so every step is saved to disk BEFORE it runs.
 var SA_TRACE_KEY = "steam-achievements.trace.v8";
-var saOptions = {fill:false, glow:false};
+var saOptions = {fill:false, glow:false, icons:false};
+// Cards are shown in small portions: 87 at once is too heavy for a phone.
+var SA_PORTION = 8;
+var saLimit = SA_PORTION;
 
 function saStep(name){
   var trace = String(Core.settings.getString(SA_TRACE_KEY, ""));
@@ -728,7 +731,7 @@ function saShowReport(trace){
 function openAchievements(){
   try{
     var trace = String(Core.settings.getString(SA_TRACE_KEY, ""));
-    if(trace.length > 0 && trace.indexOf("ГОТОВО") < 0){
+    if(trace.length > 0 && trace.indexOf("ЗАКРЫТО") < 0){
       saClearTrace();
       saShowReport(trace);
       return;
@@ -774,7 +777,7 @@ function saCard(list, item, width){
   card.margin(8);
 
   var tile = new Table(saFill("171d25"));
-  tile.image(saIcon(id)).size(44).color(done ? Color.white : Color.valueOf("6b7380"));
+  if(saOptions.icons) tile.image(saIcon(id)).size(44).color(done ? Color.white : Color.valueOf("6b7380"));
   var holder = new Table();
   holder.add(tile).size(52);
   if(rare && saOptions.glow){
@@ -822,8 +825,15 @@ function saRenderList(list, filter, query, width){
     if(filter === "locked" && done) continue;
     if(query.length > 0 &&
       (achievementName(item) + " " + achievementDescription(item)).toLowerCase().indexOf(query) < 0) continue;
-    saCard(list, item, width);
     shown++;
+    if(shown <= saLimit) saCard(list, item, width);
+  }
+  if(shown > saLimit){
+    list.button(saText("Показать ещё", "Показати ще", "Show more") + " (" + (shown - saLimit) + ")", function(){
+      saLimit += SA_PORTION;
+      // Rebuild after the click is finished, not in the middle of it.
+      Core.app.post(run(function(){ saRenderList(list, filter, query, width); }));
+    }).size(width, 52).padTop(4).row();
   }
   if(shown === 0) list.add("[#8f98a0]" + bundleText("sa.empty-search", "No matching achievements.") + "[]").pad(20).row();
 }
@@ -831,6 +841,8 @@ function saRenderList(list, filter, query, width){
 function openAchievementsSteam(){
   saOptions.fill = false;
   saOptions.glow = false;
+  saOptions.icons = false;
+  saLimit = SA_PORTION;
   saStep("1 пустое окно");
   var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
   var width = Math.max(260, Math.min(Core.graphics.getWidth() / Scl.scl(1) - 40, 760));
@@ -846,6 +858,7 @@ function openAchievementsSteam(){
     p.add(page).top();
   }).grow().scrollX(false);
   dialog.addCloseButton();
+  dialog.hidden(run(function(){ saStep("ЗАКРЫТО"); }));
   dialog.show();
 
   var steps = [
@@ -872,6 +885,7 @@ function openAchievementsSteam(){
         (function(key, text){
           tabs.button(text, Styles.flatTogglet, function(){
             filter = key;
+            saLimit = SA_PORTION;
             saRenderList(list, filter, query, width);
           }).group(group).checked(key === filter).size(width / 3, 44);
         })(keys[i], names[i]);
@@ -883,25 +897,30 @@ function openAchievementsSteam(){
       search.image(Icon.zoom).size(28).padRight(6);
       search.field("", function(value){
         query = String(value).toLowerCase().trim();
+        saLimit = SA_PORTION;
         saRenderList(list, filter, query, width);
       }).width(width - 40);
       page.add(search).width(width).padTop(4).padBottom(8).row();
     }],
-    ["6 карточки с иконками", function(){
+    ["6 карточки без иконок", function(){
       page.add(list).width(width).top().row();
       saRenderList(list, filter, query, width);
     }],
-    ["7 синий цвет Steam", function(){
+    ["7 иконки", function(){
+      saOptions.icons = true;
+      saRenderList(list, filter, query, width);
+    }],
+    ["8 синий цвет Steam", function(){
       saOptions.fill = true;
       page.setBackground(saFill("1b2838"));
       header.setBackground(saFill("171a21"));
       saRenderList(list, filter, query, width);
     }],
-    ["8 свечение редких", function(){
+    ["9 свечение редких", function(){
       saOptions.glow = true;
       saRenderList(list, filter, query, width);
     }],
-    ["9 кнопка примера", function(){
+    ["10 кнопка примера", function(){
       dialog.buttons.button(saText("Пример", "Приклад", "Preview"), Icon.play, function(){
         showAchievementToast(findAchievement("lethal-payload"), true);
       }).size(210, 64);
@@ -909,16 +928,16 @@ function openAchievementsSteam(){
   ];
 
   function next(index){
-    if(!dialog.isShown()){
-      saClearTrace();
-      return;
-    }
+    if(!dialog.isShown()) return;
     if(index >= steps.length){
       saStep("ГОТОВО");
+      dialog.title.setText("ГОТОВО");
       return;
     }
     try{
       saStep(steps[index][0]);
+      // The step number stays on screen, so it can be read right before a crash.
+      dialog.title.setText(steps[index][0]);
       steps[index][1]();
     }catch(error){
       saClearTrace();
@@ -1712,6 +1731,15 @@ try{
 safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, function(){
   try{
     installEventHooks();
+    Timer.schedule(run(function(){
+      try{
+        var trace = String(Core.settings.getString(SA_TRACE_KEY, ""));
+        if(trace.length > 0 && trace.indexOf("ЗАКРЫТО") < 0){
+          saClearTrace();
+          saShowReport(trace);
+        }
+      }catch(reportError){ writeDiagnosticLog("Crash report failed", reportError); }
+    }), 2);
     writeDiagnosticLog("Mod loaded; achievements=" + ACHIEVEMENTS.length, null);
     print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " entries.");
   }catch(error){
