@@ -283,7 +283,7 @@ function showAchievementToast(item, preview){
     var inGame = Vars.state != null && !Vars.state.isMenu() && Vars.ui != null && Vars.ui.hudGroup != null;
     overlay.bottom().right();
     overlay.add(container).width(Math.min(350, Math.max(230, Core.graphics.getWidth() - 28)))
-      .padRight(14).padBottom(inGame ? 190 : 14).bottom().right();
+      .padRight(14).padBottom(inGame ? 240 : 14).bottom().right();
 
     if(inGame){
       // Insert immediately before the placement fragment, so the block palette
