@@ -792,7 +792,27 @@ function rarityLabel(value){
   return bundleText("sa.rarity-common", "COMMON");
 }
 
+// Simple window: opens at once, without gradients, search or animations.
 function openAchievements(){
+  try{
+    var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
+    var list = new Table();
+    list.top();
+    buildAchievementRows(list, "all");
+    dialog.cont.add(countUnlocked() + " / " + ACHIEVEMENTS.length).pad(8).row();
+    dialog.cont.pane(function(p){
+      p.add(list).growX().top();
+    }).grow().scrollX(false);
+    dialog.addCloseButton();
+    dialog.show();
+  }catch(error){
+    writeDiagnosticLog("Opening achievements window failed", error);
+    showCopyableError("Could not open achievements window", error);
+  }
+}
+
+// The styled window is kept here but not used until the crash is found.
+function openAchievementsStyled(){
   try{
     var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
     var activeFilter = "all";
