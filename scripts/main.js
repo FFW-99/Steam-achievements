@@ -914,7 +914,9 @@ function openAchievements(){
         // Explicitly reset the achievement pane to its top after rebuilding.
         // This prevents the first unlocked achievement from appearing halfway
         // down when the dialog/pane is rebuilt on mobile.
-        var achievementPane = dialog.cont.pane(list).grow().scrollX(false).get();
+        var achievementPane = dialog.cont.pane(function(p){
+          p.add(list).growX().top();
+        }).grow().scrollX(false).get();
         dialog.cont.row();
         achievementPane.layout();
         achievementPane.setScrollY(0);
