@@ -244,7 +244,7 @@ function achievementDescription(item){
 
 function formatAchievementNumber(value){
   var n = Math.max(0, Math.floor(Number(value) || 0));
-  return String(n).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",");
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
 function achievementProgressText(id){
@@ -262,6 +262,15 @@ function achievementProgressText(id){
   else if(id === "roboticist"){ current = stats.unitTypesBuilt || 0; target = 30; }
   else if(id === "conqueror"){ current = stats.attackWins || 0; target = 10; }
   else if(id === "champion"){ current = stats.pvpWins || 0; target = 10; }
+  else if(id === "core-rain"){ current = stats.launches || 0; target = 30; }
+  else if(id === "cleanup"){ current = stats.boulders || 0; target = 100; }
+  else if(id === "global-sweep"){ current = stats.boulders || 0; target = 10000; }
+  else if(id === "swarm"){ current = stats.maxActiveUnits || 0; target = 100; }
+  else if(id === "flock"){ current = stats.maxPolyUnits || 0; target = 10; }
+  else if(id === "small-empire"){ current = stats.sectorsControlled || 0; target = 10; }
+  else if(id === "production-i"){ current = stats.maxProduction || 0; target = 5000; }
+  else if(id === "production-ii"){ current = stats.maxProduction || 0; target = 50000; }
+  else if(id === "stockpile"){ current = stats.totalCampaignItems || 0; target = 10000000; }
   if(current == null || target == null) return null;
   return formatAchievementNumber(Math.min(current, target)) + " / " + formatAchievementNumber(target);
 }
@@ -1396,9 +1405,9 @@ function installNativeAchievementConditions(){
         stats().maxActiveUnits = Math.max(stats().maxActiveUnits || 0, active);
         if(stats().maxActiveUnits >= 100) unlock("swarm");
 
-        if(Groups.unit.count(function(unit){ return unit.type == UnitTypes.poly && unit.team == team; }) >= 10){
-          unlock("flock");
-        }
+        var polyCount = Groups.unit.count(function(unit){ return unit.type == UnitTypes.poly && unit.team == team; });
+        stats().maxPolyUnits = Math.max(stats().maxPolyUnits || 0, polyCount);
+        if(polyCount >= 10) unlock("flock");
 
         var eludes = Vars.state.rules.defaultTeam.data().getUnits(UnitTypes.elude);
         if(eludes != null){
@@ -1429,9 +1438,13 @@ function installNativeAchievementConditions(){
           if(graph == null || graph.all.size <= 1 || !graph.hasPowerBalanceSamples()) return;
           if(graph.all.first().team != team) return;
           var balance = graph.getPowerBalance() * 60;
+          stats().minPowerBalance = Math.min(stats().minPowerBalance == null ? 0 : stats().minPowerBalance, balance);
+          stats().maxPowerBalance = Math.max(stats().maxPowerBalance || 0, balance);
+          var stored = graph.getBatteryStored();
+          stats().maxBatteryStored = Math.max(stats().maxBatteryStored || 0, stored);
           if(balance < -10000) unlock("blackout");
           if(balance > 100000) unlock("power-surge");
-          if(graph.getBatteryStored() > 1000000) unlock("high-capacity");
+          if(stored > 1000000) unlock("high-capacity");
         });
 
         if(isRouterLanguage()) unlock("hidden-87");
