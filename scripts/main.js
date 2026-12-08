@@ -1073,10 +1073,26 @@ function installNativeAchievementConditions(){
     }catch(error){ print("[Steam Achievements] Research completion scan: " + error); }
   }
 
+  // Exact v146 trigger equivalents for status-based achievements.
+  try{
+    if(Trigger.shock != null) Events.run(Trigger.shock, function(){ if(campaign()) unlock("overload"); });
+    if(Trigger.blastFreeze != null) Events.run(Trigger.blastFreeze, function(){ if(campaign()) unlock("brittle"); });
+  }catch(triggerError){ print("[Steam Achievements] Status trigger registration: " + triggerError); }
+
   // Initial conditions that may already be true when the mod is loaded.
   try{
     if(isRouterLanguage()) unlock("hidden-87");
+    try{
+      var routerGlyph = String(Blocks.router.emoji());
+      if(String(Core.bundle.get("ok")) === routerGlyph + routerGlyph) unlock("hidden-87");
+    }catch(routerCheckError){}
     if(Vars.mods != null && Vars.mods.list().size > 0) unlock("modified");
+    try{
+      if(Vars.platform != null &&
+        Vars.platform.getWorkshopContent(Packages.mindustry.maps.Map.class).size > 0){
+        unlock("browser");
+      }
+    }catch(workshopError){}
     checkResearch();
     if(Items.titanium.unlocked()) unlock("material-i");
     if(Items.thorium.unlocked()) unlock("material-ii");
@@ -1205,6 +1221,9 @@ function installNativeAchievementConditions(){
         if(tile.build != null && block == Blocks.router &&
           tile.build.proximity().contains(function(other){ return other.block == Blocks.router; })){
           unlock("heresy");
+        }
+        if(tile.build != null && ((Number(tile.build.attrsum) || 0) > 0 || (Number(tile.build.boost) || 0) > 0)){
+          unlock("terrain-boost");
         }
         if(tile.build != null && block.category == Category.distribution &&
           allTransportBuiltOnMap(Vars.state.rules.sector.planet)){
@@ -1416,6 +1435,10 @@ function installNativeAchievementConditions(){
         });
 
         if(isRouterLanguage()) unlock("hidden-87");
+        try{
+          var routerGlyph = String(Blocks.router.emoji());
+          if(String(Core.bundle.get("ok")) === routerGlyph + routerGlyph) unlock("hidden-87");
+        }catch(routerCheckError){}
       }catch(error){ print("[Steam Achievements] Live condition scan: " + error); }
     });
   }catch(updateError){ print("[Steam Achievements] Could not register live condition scan: " + updateError); }
