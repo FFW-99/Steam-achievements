@@ -336,9 +336,11 @@ function showAchievementToast(item, preview){
     }
 
     if(inGame){
-      // Draw the toast above the palette; its position is already kept outside
-      // the palette bounds, including while its info panel expands on hover.
-      Vars.ui.hudGroup.addChild(overlay);
+      // Keep the build palette above the toast in the draw order. During the
+      // slide-in animation any temporary overlap stays behind the palette.
+      var hudChildren = Vars.ui.hudGroup.getChildren();
+      var paletteIndex = Math.max(0, hudChildren.size - 1);
+      Vars.ui.hudGroup.addChildAt(paletteIndex, overlay);
     }else{
       Core.scene.add(overlay);
     }
