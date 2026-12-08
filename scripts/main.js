@@ -694,25 +694,47 @@ function rarityLabel(value){
   return bundleText("sa.rarity-common", "COMMON");
 }
 
-// ===== Steam-style window =====
-var SA_PENDING_KEY = "steam-achievements.ui-pending.v7";
-var SA_SAFE_KEY = "steam-achievements.ui-safe.v7";
+// ===== Steam-style window, built part by part with a crash log =====
+// A native crash leaves no game log, so every step is saved to disk BEFORE it runs.
+var SA_TRACE_KEY = "steam-achievements.trace.v8";
+var saOptions = {fill:false, glow:false};
 
-// If the game died while the full window was opening, use the basic one from then on.
+function saStep(name){
+  var trace = String(Core.settings.getString(SA_TRACE_KEY, ""));
+  Core.settings.put(SA_TRACE_KEY, trace + name + "\n");
+  Core.settings.forceSave();
+  writeDiagnosticLog("step: " + name, null);
+}
+
+function saClearTrace(){
+  Core.settings.put(SA_TRACE_KEY, "");
+  Core.settings.forceSave();
+}
+
+function saShowReport(trace){
+  var report = "ОТЧЁТ О ВЫЛЕТЕ\n";
+  try{ report += "Игра: " + Version.buildString() + "\n"; }catch(ignored){}
+  try{ report += "Телефон: " + (Vars.mobile ? "да" : "нет") + ", экран " + Core.graphics.getWidth() + "x" + Core.graphics.getHeight() + "\n"; }catch(ignored){}
+  report += "Шаги (последний уронил игру):\n" + trace;
+  var dialog = new BaseDialog("LOG");
+  dialog.cont.add(report).width(320).wrap().left();
+  dialog.addCloseButton();
+  dialog.buttons.button(saText("Скопировать", "Скопіювати", "Copy"), Icon.copy, function(){
+    Core.app.setClipboardText(report);
+  }).size(210, 64);
+  dialog.show();
+}
+
 function openAchievements(){
   try{
-    if(String(Core.settings.getString(SA_PENDING_KEY, "0")) === "1") Core.settings.put(SA_SAFE_KEY, "1");
-    if(String(Core.settings.getString(SA_SAFE_KEY, "0")) === "1"){
-      openAchievementsBasic();
+    var trace = String(Core.settings.getString(SA_TRACE_KEY, ""));
+    if(trace.length > 0 && trace.indexOf("ГОТОВО") < 0){
+      saClearTrace();
+      saShowReport(trace);
       return;
     }
-    Core.settings.put(SA_PENDING_KEY, "1");
-    Core.settings.forceSave();
+    saClearTrace();
     openAchievementsSteam();
-    Timer.schedule(run(function(){
-      Core.settings.put(SA_PENDING_KEY, "0");
-      Core.settings.forceSave();
-    }), 3);
   }catch(error){
     writeDiagnosticLog("Opening achievements window failed", error);
     showCopyableError("Could not open achievements window", error);
@@ -720,7 +742,7 @@ function openAchievements(){
 }
 
 function saFill(hex){
-  return Tex.whiteui.tint(Color.valueOf(hex));
+  return saOptions.fill ? Tex.whiteui.tint(Color.valueOf(hex)) : Styles.black6;
 }
 
 function saBar(parent, fraction, width, height){
@@ -755,7 +777,7 @@ function saCard(list, item, width){
   tile.image(saIcon(id)).size(44).color(done ? Color.white : Color.valueOf("6b7380"));
   var holder = new Table();
   holder.add(tile).size(52);
-  if(rare){
+  if(rare && saOptions.glow){
     // Pulsing gold glow behind the icon of rare achievements.
     var glow = new Image(Tex.whiteui);
     glow.setColor(Color.valueOf("ffd45e"));
@@ -807,63 +829,107 @@ function saRenderList(list, filter, query, width){
 }
 
 function openAchievementsSteam(){
+  saOptions.fill = false;
+  saOptions.glow = false;
+  saStep("1 пустое окно");
   var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
   var width = Math.max(260, Math.min(Core.graphics.getWidth() / Scl.scl(1) - 40, 760));
   var filter = "all";
   var query = "";
   var total = ACHIEVEMENTS.length;
   var unlocked = countUnlocked();
-
-  var page = new Table(saFill("1b2838"));
-  page.margin(8);
-
-  var header = new Table(saFill("171a21"));
-  header.left();
-  header.margin(10);
-  header.image(achievementTrophyIcon()).size(64).padRight(12);
+  var page = new Table();
+  var header = new Table();
   var title = new Table();
-  title.left();
-  title.add("[white]Mindustry[]").left().row();
-  title.add("[#c6d4df]" + unlocked + " / " + total + " (" + Math.floor(unlocked * 100 / total) + "%) " +
-    bundleText("sa.unlocked", "unlocked") + "[]").width(width - 110).wrap().left().row();
-  saBar(title, unlocked / total, width - 110, 8);
-  header.add(title).left();
-  page.add(header).width(width).padBottom(6).row();
-
   var list = new Table();
-  var tabs = new Table();
-  var group = new ButtonGroup();
-  function addTab(key, text){
-    tabs.button(text, Styles.flatTogglet, function(){
-      filter = key;
-      saRenderList(list, filter, query, width);
-    }).group(group).checked(key === filter).size(width / 3, 44);
-  }
-  addTab("all", bundleText("sa.filter-all", "ALL"));
-  addTab("unlocked", bundleText("sa.filter-unlocked", "UNLOCKED"));
-  addTab("locked", bundleText("sa.filter-locked", "LOCKED"));
-  page.add(tabs).width(width).row();
-
-  var search = new Table();
-  search.image(Icon.zoom).size(28).padRight(6);
-  search.field("", function(value){
-    query = String(value).toLowerCase().trim();
-    saRenderList(list, filter, query, width);
-  }).width(width - 40);
-  page.add(search).width(width).padTop(4).padBottom(8).row();
-
-  saRenderList(list, filter, query, width);
-  page.add(list).width(width).top().row();
-
   dialog.cont.pane(function(p){
     p.add(page).top();
   }).grow().scrollX(false);
   dialog.addCloseButton();
-  dialog.buttons.button(saText("Пример", "Приклад", "Preview"), Icon.play, function(){
-    // Rare one, so the gold variant of the popup can be seen too.
-    showAchievementToast(findAchievement("lethal-payload"), true);
-  }).size(210, 64);
   dialog.show();
+
+  var steps = [
+    ["2 шапка и кубок", function(){
+      header.left();
+      header.margin(10);
+      header.image(achievementTrophyIcon()).size(64).padRight(12);
+      title.left();
+      title.add("[white]Mindustry[]").left().row();
+      title.add("[#c6d4df]" + unlocked + " / " + total + " (" + Math.floor(unlocked * 100 / total) + "%) " +
+        bundleText("sa.unlocked", "unlocked") + "[]").width(width - 110).wrap().left().row();
+      header.add(title).left();
+      page.add(header).width(width).padBottom(6).row();
+    }],
+    ["3 полоса прогресса", function(){
+      saBar(title, unlocked / total, width - 110, 8);
+    }],
+    ["4 вкладки", function(){
+      var tabs = new Table();
+      var group = new ButtonGroup();
+      var keys = ["all", "unlocked", "locked"];
+      var names = [bundleText("sa.filter-all", "ALL"), bundleText("sa.filter-unlocked", "UNLOCKED"), bundleText("sa.filter-locked", "LOCKED")];
+      for(var i = 0; i < keys.length; i++){
+        (function(key, text){
+          tabs.button(text, Styles.flatTogglet, function(){
+            filter = key;
+            saRenderList(list, filter, query, width);
+          }).group(group).checked(key === filter).size(width / 3, 44);
+        })(keys[i], names[i]);
+      }
+      page.add(tabs).width(width).row();
+    }],
+    ["5 поиск", function(){
+      var search = new Table();
+      search.image(Icon.zoom).size(28).padRight(6);
+      search.field("", function(value){
+        query = String(value).toLowerCase().trim();
+        saRenderList(list, filter, query, width);
+      }).width(width - 40);
+      page.add(search).width(width).padTop(4).padBottom(8).row();
+    }],
+    ["6 карточки с иконками", function(){
+      page.add(list).width(width).top().row();
+      saRenderList(list, filter, query, width);
+    }],
+    ["7 синий цвет Steam", function(){
+      saOptions.fill = true;
+      page.setBackground(saFill("1b2838"));
+      header.setBackground(saFill("171a21"));
+      saRenderList(list, filter, query, width);
+    }],
+    ["8 свечение редких", function(){
+      saOptions.glow = true;
+      saRenderList(list, filter, query, width);
+    }],
+    ["9 кнопка примера", function(){
+      dialog.buttons.button(saText("Пример", "Приклад", "Preview"), Icon.play, function(){
+        showAchievementToast(findAchievement("lethal-payload"), true);
+      }).size(210, 64);
+    }]
+  ];
+
+  function next(index){
+    if(!dialog.isShown()){
+      saClearTrace();
+      return;
+    }
+    if(index >= steps.length){
+      saStep("ГОТОВО");
+      return;
+    }
+    try{
+      saStep(steps[index][0]);
+      steps[index][1]();
+    }catch(error){
+      saClearTrace();
+      writeDiagnosticLog(steps[index][0], error);
+      showCopyableError(steps[index][0], error);
+      return;
+    }
+    // Wait, so the part is really drawn before the next one is added.
+    Timer.schedule(run(function(){ next(index + 1); }), 0.8);
+  }
+  Timer.schedule(run(function(){ next(0); }), 0.8);
 }
 
 // Fallback window.
