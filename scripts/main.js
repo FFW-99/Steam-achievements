@@ -1,6 +1,14 @@
 // Mindustry v146 — Android-first, defensive implementation.
 // Progress is stored locally. Each event hook is registered independently.
 
+// Mindustry does not expose these events to mod scripts by name.
+var UnitBulletDestroyEvent = Packages.mindustry.game.EventType.UnitBulletDestroyEvent;
+var BuildingBulletDestroyEvent = Packages.mindustry.game.EventType.BuildingBulletDestroyEvent;
+var PayloadDropEvent = Packages.mindustry.game.EventType.PayloadDropEvent;
+var GeneratorPressureExplodeEvent = Packages.mindustry.game.EventType.GeneratorPressureExplodeEvent;
+var SectorLaunchLoadoutEvent = Packages.mindustry.game.EventType.SectorLaunchLoadoutEvent;
+var ClientChatEvent = Packages.mindustry.game.EventType.ClientChatEvent;
+
 var ACHIEVEMENTS = [
   ["scrapper","Scrapper","Destroy 1,000 enemy units."],
   ["purge","Purge","Destroy 100,000 enemy units."],
@@ -250,8 +258,8 @@ function loadProgress(){
 
 function saveProgress(){
   try{
+    // The game writes settings to disk by itself.
     Core.settings.put(STORE_KEY, JSON.stringify(progress));
-    Core.settings.forceSave();
   }catch(error){
     print("[Steam Achievements] Save failed: " + error);
   }
@@ -421,7 +429,7 @@ function showAchievementToast(item, preview){
           var point = new Packages.arc.math.geom.Vec2(placementPanel.getWidth(), placementPanel.getHeight());
           placementPanel.localToStageCoordinates(point);
           overlay.stageToLocalCoordinates(point);
-          y = Math.max(0, point.y + Packages.arc.util.Scl.scl(4));
+          y = Math.max(0, point.y + Scl.scl(4));
         }
         var stackIndex = activeAchievementToasts.indexOf(toastStackEntry);
         if(stackIndex < 0) stackIndex = 0;
@@ -429,7 +437,7 @@ function showAchievementToast(item, preview){
         // earlier cards, so wrapped text cannot make cards overlap.
         var stackOffset = 0;
         for(var stackItem = 0; stackItem < stackIndex; stackItem++){
-          stackOffset += activeAchievementToasts[stackItem].container.getHeight() + Packages.arc.util.Scl.scl(8);
+          stackOffset += activeAchievementToasts[stackItem].container.getHeight() + Scl.scl(8);
         }
         y += stackOffset;
         container.setPosition(x, y);
@@ -494,6 +502,7 @@ function unlock(id){
   progress[id] = stamp;
   progress.__lastUnlockTime = stamp;
   saveProgress();
+  try{ Core.settings.forceSave(); }catch(error){ print("[Steam Achievements] Save failed: " + error); }
   showAchievementToast(item);
   return true;
 }
@@ -1198,18 +1207,11 @@ function installNativeAchievementConditions(){
 
   safeEvent(typeof UnitControlEvent !== "undefined" ? UnitControlEvent : null, function(event){
     try{
-      if(event == null || event.unit == null) return;
-      var tile = null;
-      try{ tile = event.unit.tile(); }catch(ignore){}
-      if(tile == null) return;
-      var block = tile.block();
-      if(block == Blocks.router) unlock("ultimate-form");
-      try{
-        var turretClass = Packages.mindustry.world.blocks.defense.turrets.Turret;
-        if(tile.build != null && turretClass.class.isInstance(tile.build)) unlock("direct-control");
-      }catch(turretCheckError){
-        if(String(block.name).indexOf("turret") >= 0) unlock("direct-control");
-      }
+      if(event == null || !(event.unit instanceof Packages.mindustry.gen.BlockUnitc)) return;
+      var building = event.unit.tile();
+      if(building == null) return;
+      if(building.block == Blocks.router) unlock("ultimate-form");
+      if(building instanceof Packages.mindustry.world.blocks.defense.turrets.Turret.TurretBuild) unlock("direct-control");
     }catch(error){ print("[Steam Achievements] Unit control conditions: " + error); }
   }, "UnitControlEvent");
 
@@ -1271,6 +1273,8 @@ function installNativeAchievementConditions(){
         if(!known[String(block.name)]){
           known[String(block.name)] = true;
           saveProgress();
+          if(allBlocksBuilt(Planets.serpulo)) unlock("serpulo-mastery");
+          if(allBlocksBuilt(Planets.erekir)) unlock("erekir-mastery");
         }
         if(tile.build != null && block == Blocks.router &&
           tile.build.proximity().contains(function(other){ return other.block == Blocks.router; })){
@@ -1292,8 +1296,6 @@ function installNativeAchievementConditions(){
             unlock("inefficiency");
           }
         }
-        if(allBlocksBuilt(Planets.serpulo)) unlock("serpulo-mastery");
-        if(allBlocksBuilt(Planets.erekir)) unlock("erekir-mastery");
         if(known["meltdown"] && known["spectre"] && known["foreshadow"]) unlock("invulnerable");
 
         // Detect a closed four-conveyor loop, matching the game's own check.
@@ -1529,19 +1531,6 @@ function installNativeAchievementConditions(){
     });
   }catch(newGameError){}
 
-  // Starting with a configured core loadout is evaluated after the world loads.
-  try{
-    Events.run(Trigger.newGame, function(){
-      Core.app.post(function(){
-        try{
-          if(campaign() && Vars.player != null && Vars.player.core() != null &&
-            Vars.player.core().items.total() >= 10000){
-            unlock("head-start");
-          }
-        }catch(error){}
-      });
-    });
-  }catch(newGameError){}
 }
 
 function installEventHooks(){
@@ -1556,27 +1545,6 @@ function installEventHooks(){
       if(name === "micro-processor" || name === "microprocessor") unlock("manual");
     }catch(error){ print("[Steam Achievements] Research handler: " + error); }
   }, "ResearchEvent");
-
-  safeEvent(typeof UnitDrownEvent !== "undefined" ? UnitDrownEvent : null, function(event){
-    try{
-      if(Vars.state != null && Vars.state.isCampaign() && event != null &&
-        event.unit != null && event.unit.isPlayer()) unlock("naval-units");
-    }catch(error){}
-  }, "UnitDrownEvent");
-
-  safeEvent(typeof PlayEvent !== "undefined" ? PlayEvent : null, function(){
-    try{
-      if(Vars.state != null && Vars.state.isCampaign() && Vars.state.rules != null &&
-        Vars.state.rules.wave >= 100) unlock("tenacious");
-    }catch(error){}
-  }, "PlayEvent");
-
-  safeEvent(typeof WaveEvent !== "undefined" ? WaveEvent : null, function(){
-    try{
-      if(Vars.state != null && Vars.state.isCampaign() && Vars.state.rules != null &&
-        Vars.state.rules.wave >= 100) unlock("tenacious");
-    }catch(error){}
-  }, "WaveEvent");
 
   // Mindustry v146 exposes these gameplay actions as Trigger events.
   var triggerAchievements = [
@@ -1630,12 +1598,6 @@ function installEventHooks(){
         progress.__stats.blocksBuilt = (progress.__stats.blocksBuilt || 0) + 1;
         saveProgress();
         if(progress.__stats.blocksBuilt >= 10000) unlock("create");
-        if(event.tile != null && event.tile.block != null &&
-          String(event.tile.block.name).indexOf("ground-factory") >= 0) unlock("it-begins");
-        if(event.tile != null && event.tile.block != null &&
-          String(event.tile.block.name).indexOf("mend-projector") >= 0) unlock("mending");
-        if(event.tile != null && event.tile.block != null &&
-          String(event.tile.block.name).indexOf("overdrive-projector") >= 0) unlock("overdrive");
       }
     }catch(error){ print("[Steam Achievements] Block build handler: " + error); }
   }, "BlockBuildEndEvent");
@@ -1653,23 +1615,6 @@ function installEventHooks(){
     }catch(error){ print("[Steam Achievements] Block destroy handler: " + error); }
   }, "BlockDestroyEvent");
 
-  // Track distinct built unit types for the collection achievement.
-  safeEvent(typeof UnitCreateEvent !== "undefined" ? UnitCreateEvent : null, function(event){
-    try{
-      if(event == null || event.unit == null || Vars.state == null ||
-        event.unit.team != Vars.state.rules.defaultTeam) return;
-      progress.__stats = progress.__stats || {};
-      progress.__stats.unitTypes = progress.__stats.unitTypes || {};
-      var typeName = String(event.unit.type.name);
-      if(!progress.__stats.unitTypes[typeName]){
-        progress.__stats.unitTypes[typeName] = true;
-        progress.__stats.unitTypesBuilt = Object.keys(progress.__stats.unitTypes).length;
-        saveProgress();
-      }
-      if(progress.__stats.unitTypesBuilt >= 30) unlock("roboticist");
-    }catch(error){ print("[Steam Achievements] Unit type tracker: " + error); }
-  }, "UnitCreateEventTypes");
-
   safeEvent(typeof UnitCreateEvent !== "undefined" ? UnitCreateEvent : null, function(event){
     try{
       if(event != null && event.unit != null && Vars.state != null && Vars.state.isCampaign() &&
@@ -1681,17 +1626,6 @@ function installEventHooks(){
       }
     }catch(error){ print("[Steam Achievements] Unit create handler: " + error); }
   }, "UnitCreateEvent");
-
-  safeEvent(typeof SectorCaptureEvent !== "undefined" ? SectorCaptureEvent : null, function(event){
-    try{
-      if(event != null && event.sector != null){
-        if(String(event.sector.planet.name).toLowerCase().indexOf("erekir") >= 0 &&
-          event.sector.isLastSector()) unlock("erekir-completion");
-        if(String(event.sector.planet.name).toLowerCase().indexOf("serpulo") >= 0 &&
-          event.sector.isLastSector()) unlock("serpulo-completion");
-      }
-    }catch(error){}
-  }, "SectorCaptureEvent");
 
   safeEvent(typeof SchematicCreateEvent !== "undefined" ? SchematicCreateEvent : null, function(){
     progress.__stats = progress.__stats || {};
@@ -1742,35 +1676,6 @@ function installEventHooks(){
       }
     }catch(error){ print("[Steam Achievements] Loadout handler: " + error); }
   }, "SectorLaunchLoadoutEvent");
-
-  safeEvent(typeof SectorLaunchEvent !== "undefined" ? SectorLaunchEvent : null, function(event){
-    try{
-      // v146 carries the destination sector on the event itself.
-      if(event != null && event.sector != null && event.sector.planet != null &&
-        String(event.sector.planet.name).toLowerCase().indexOf("serpulo") >= 0){
-        var items = event.sector.info != null ? event.sector.info.items : null;
-        if(items != null && items.total() >= 10000) unlock("head-start");
-      }
-    }catch(error){ print("[Steam Achievements] Launch loadout check: " + error); }
-  }, "SectorLaunchEvent");
-
-  // Additional v146 event-backed achievements.
-  safeEvent(typeof BuildingCommandEvent !== "undefined" ? BuildingCommandEvent : null, function(event){
-    try{
-      if(event != null && event.building != null &&
-        String(event.building.block.name).toLowerCase().indexOf("turret") >= 0){
-        unlock("direct-control");
-      }
-    }catch(error){ print("[Steam Achievements] Turret command handler: " + error); }
-  }, "BuildingCommandEvent");
-
-  safeEvent(typeof UnitDestroyEvent !== "undefined" ? UnitDestroyEvent : null, function(event){
-    try{
-      if(event != null && event.unit != null && event.unit.type != null && event.unit.type.boss){
-        unlock("slayer");
-      }
-    }catch(error){ print("[Steam Achievements] Boss defeat handler: " + error); }
-  }, "UnitBossDestroyEvent");
 
   // "Community server" is more specific than merely joining any multiplayer
   // match; do not award it for every PlayerJoin event.
