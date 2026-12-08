@@ -289,8 +289,11 @@ function showAchievementToast(item, preview){
       ? Math.max(140, Math.min(260, screenHeight * 0.20))
       : Math.max(14, Math.min(22, screenHeight * 0.025));
     overlay.bottom().right();
+    // Main-menu toast is flush against the exact bottom-right screen corner.
+    // Gameplay keeps safe margins and is lifted above the build palette.
     overlay.add(container).width(toastWidth)
-      .padRight(rightMargin).padBottom(bottomMargin).bottom().right();
+      .padRight(inGame ? rightMargin : 0)
+      .padBottom(inGame ? bottomMargin : 0).bottom().right();
 
     if(inGame){
       // Insert immediately before the placement fragment, so the block palette
