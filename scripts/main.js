@@ -166,6 +166,31 @@ var steamSearchStyle = null;
 var STORE_KEY = "steam-achievements.progress.v1";
 var progress = {};
 
+// Writes diagnostics to the Mindustry data directory so UI failures can be
+// reported even when an in-game error dialog cannot be created.
+function writeDiagnosticLog(context, error){
+  var details = "[Steam Achievements] " + String(context) + "\n";
+  details += "Time: " + new Date().toString() + "\n";
+  if(error != null){
+    details += "Error: " + String(error) + "\n";
+    try{
+      if(error.stack != null) details += "Stack: " + String(error.stack) + "\n";
+    }catch(stackError){}
+    try{
+      if(error.rhinoException != null) details += "Rhino: " + String(error.rhinoException) + "\n";
+    }catch(rhinoError){}
+  }
+  details += "----------------------------------------\n";
+  try{
+    var logFile = Core.settings.getDataDirectory().child("steam-achievements.log");
+    logFile.writeString(details, true);
+    print("[Steam Achievements] Diagnostic saved: " + logFile.absolutePath());
+  }catch(fileError){
+    print(details);
+    print("[Steam Achievements] Could not write diagnostic file: " + String(fileError));
+  }
+}
+
 function isRouterLanguage(){
   try{
     // Mindustry stores the selected language in this setting.
@@ -822,7 +847,7 @@ function openAchievements(){
 
         dialog.cont.pane(list).grow().row();
       }catch(error){
-        print("[Steam Achievements] Simple achievements UI failed: " + error);
+        writeDiagnosticLog("Achievements UI rebuild failed", error);\n        print("[Steam Achievements] Simple achievements UI failed: " + error);
         try{ dialog.hide(); }catch(ignored){}
         try{ Vars.ui.showInfo("Achievements could not be displayed: " + String(error)); }catch(ignored2){}
       }
@@ -841,7 +866,7 @@ function openAchievements(){
     dialog.closeOnBack();
     dialog.show();
   }catch(error){
-    print("[Steam Achievements] Could not open achievements window: " + error);
+    writeDiagnosticLog("Opening achievements window failed", error);\n    print("[Steam Achievements] Could not open achievements window: " + error);
     try{ if(dialog != null) dialog.hide(); }catch(ignored){}
     try{ Vars.ui.showInfo("Achievements could not be opened: " + String(error)); }catch(ignored2){}
   }
@@ -899,7 +924,7 @@ function addMainMenuButton(){
     // Use the icon overload so Android creates the same fully styled
     // MobileButton as the built-in menu entries (not a text-only/no-style item).
     Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), achievementTrophyIcon(), function(){
-      print("[Steam Achievements] Achievements button pressed.");
+      writeDiagnosticLog("Achievements button pressed", null);\n      print("[Steam Achievements] Achievements button pressed.");
       openAchievements();
     });
 
@@ -1695,7 +1720,7 @@ try{
 safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, function(){
   try{
     installEventHooks();
-    print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " entries.");
+    writeDiagnosticLog("Mod loaded; achievements=" + ACHIEVEMENTS.length, null);\n    print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " entries.");
   }catch(error){
     print("[Steam Achievements] Initialization error: " + error);
   }
