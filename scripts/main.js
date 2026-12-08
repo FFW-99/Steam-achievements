@@ -242,6 +242,27 @@ function achievementDescription(item){
   return bundleText("sa.achievement." + item[0] + ".description", item[2]);
 }
 
+function formatAchievementNumber(value){
+  var n = Math.max(0, Math.floor(Number(value) || 0));
+  try{ return Packages.arc.util.Strings.format("[accent]@[]", Packages.arc.util.Strings.autoFixed(n, 0)); }
+  catch(error){ return String(n).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","); }
+}
+
+function achievementProgressText(id){
+  var stats = progress.__stats || {};
+  var current = null, target = null;
+  if(id === "scrapper"){ current = stats.enemyUnits || 0; target = 1000; }
+  else if(id === "purge"){ current = stats.enemyUnits || 0; target = 100000; }
+  else if(id === "create"){ current = stats.blocksBuilt || 0; target = 10000; }
+  else if(id === "raze"){ current = stats.enemyBlocks || 0; target = 1000; }
+  else if(id === "legions"){ current = stats.unitsBuilt || 0; target = 1000; }
+  else if(id === "architect"){ current = stats.schematics || 0; target = 20; }
+  else if(id === "designer"){ current = stats.schematics || 0; target = 500; }
+  else if(id === "mapper"){ current = stats.maps || 0; target = 10; }
+  if(current == null || target == null) return null;
+  return formatAchievementNumber(Math.min(current, target)) + " / " + formatAchievementNumber(target);
+}
+
 function findAchievement(id){
   for(var i = 0; i < ACHIEVEMENTS.length; i++){
     if(ACHIEVEMENTS[i][0] === id) return ACHIEVEMENTS[i];
@@ -356,9 +377,13 @@ function showAchievementToast(item, preview){
         }
         var stackIndex = activeAchievementToasts.indexOf(toastStackEntry);
         if(stackIndex < 0) stackIndex = 0;
-        // New notifications are stacked upward, never drawn on top of an
-        // earlier notification. Recomputed every frame for changing heights.
-        y += stackIndex * (container.getHeight() + Packages.arc.util.Scl.scl(8));
+        // New notifications are stacked upward by the real heights of all
+        // earlier cards, so wrapped text cannot make cards overlap.
+        var stackOffset = 0;
+        for(var stackItem = 0; stackItem < stackIndex; stackItem++){
+          stackOffset += activeAchievementToasts[stackItem].container.getHeight() + Packages.arc.util.Scl.scl(8);
+        }
+        y += stackOffset;
         container.setPosition(x, y);
       }catch(positionError){
         print("[Steam Achievements] Toast positioning failed: " + positionError);
@@ -756,6 +781,10 @@ function openAchievements(){
       info.left();
       info.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().growX().row();
       info.add("[gray]" + description + "[]").left().growX().wrap().row();
+      var counterText = achievementProgressText(item[0]);
+      if(counterText != null){
+        info.add("[lightgray]" + counterText + "[]").left().padTop(3).row();
+      }
       var rarityText = rate == null ? "?" : rate.toFixed(1) + "%";
       info.add("[" + (glow ? "accent" : "lightgray") + "]" + rarityText + " " + bundleText("sa.players-earned", "OF PLAYERS") + "  ·  " + rarityLabel(rate) + "[]").left().padTop(4).row();
       card.add(info).growX().left();
