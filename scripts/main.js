@@ -271,6 +271,9 @@ function achievementProgressText(id){
   else if(id === "production-i"){ current = stats.maxProduction || 0; target = 5000; }
   else if(id === "production-ii"){ current = stats.maxProduction || 0; target = 50000; }
   else if(id === "stockpile"){ current = stats.totalCampaignItems || 0; target = 10000000; }
+  else if(id === "blackout"){ current = Math.max(0, -(stats.minPowerBalance || 0)); target = 10000; }
+  else if(id === "power-surge"){ current = stats.maxPowerBalance || 0; target = 100000; }
+  else if(id === "high-capacity"){ current = stats.maxBatteryStored || 0; target = 1000000; }
   if(current == null || target == null) return null;
   return formatAchievementNumber(Math.min(current, target)) + " / " + formatAchievementNumber(target);
 }
