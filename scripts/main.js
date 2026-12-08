@@ -922,12 +922,18 @@ function openAchievements(){
         achievementPane.setScrollY(0);
       }catch(error){
         try{ dialog.hide(); }catch(ignored){}
-        showCopyableError("Achievements window UI failed while rebuilding", error);
+        // Defer the report until the current dialog rebuild has fully returned.
+        // Otherwise the achievements dialog can be shown afterward and cover it.
+        Core.app.post(function(){
+          showCopyableError("Achievements window UI failed while rebuilding", error);
+        });
+        return false;
       }
+      return true;
     }
 
     dialog.setFillParent(true);
-    rebuild();
+    if(!rebuild()) return;
     dialog.buttons.defaults().size(180, 46).pad(4);
     dialog.buttons.button(bundleText("sa.preview", bundleText("sa.toast", "Achievement unlocked")), Icon.play, function(){
       // Close the modal first: otherwise it covers the toast in the menu.
@@ -941,7 +947,10 @@ function openAchievements(){
     dialog.closeOnBack();
     dialog.show();
   }catch(error){
-    showCopyableError("Could not open achievements window", error);
+    // Wait until any partially-created dialog has unwound before showing the report.
+    Core.app.post(function(){
+      showCopyableError("Could not open achievements window", error);
+    });
   }
 }
 
