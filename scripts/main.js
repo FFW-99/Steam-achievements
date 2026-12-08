@@ -920,14 +920,43 @@ function installEventHooks(){
 
 loadProgress();
 
+// Add a preview-only button to the in-game pause dialog. The dialog rebuilds
+// every time it opens, so add the button once per opening rather than once
+// for the lifetime of the mod.
+var testToastButtonAdded = false;
+function installInGameTestToastButton(){
+  try{
+    if(Vars.ui == null || Vars.ui.paused == null) return;
+    var paused = Vars.ui.paused;
+    if(!paused.isShown()){
+      testToastButtonAdded = false;
+      return;
+    }
+    if(testToastButtonAdded) return;
+
+    paused.cont.row();
+    paused.cont.button(bundleText("sa.test-toast", "Test notification"), Icon.play, function(){
+      // Close the pause dialog first so it cannot cover the preview.
+      paused.hide();
+      Core.app.post(function(){
+        showAchievementToast(findAchievement("scrapper"), true);
+      });
+    }).colspan(2).name("sa-test-toast");
+    testToastButtonAdded = true;
+  }catch(error){
+    print("[Steam Achievements] In-game preview button failed: " + error);
+  }
+}
+
 // The menu fragment may not exist yet when scripts are evaluated.
-// Retry on the main update trigger, then rebuild the menu exactly once.
+// Retry the menu registration and pause-dialog button from the update trigger.
 try{
   Events.run(Trigger.update, function(){
     addMainMenuButton();
+    installInGameTestToastButton();
   });
 }catch(error){
-  print("[Steam Achievements] Could not schedule menu button: " + error);
+  print("[Steam Achievements] Could not schedule UI buttons: " + error);
 }
 
 safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, function(){
