@@ -797,8 +797,12 @@ function openAchievements(){
     rebuild();
     dialog.buttons.defaults().size(180, 46).pad(4);
     dialog.buttons.button(bundleText("sa.preview", bundleText("sa.toast", "Achievement unlocked")), Icon.play, function(){
-      // Preview only: does not touch saved progress or unlock any achievement.
-      showAchievementToast(findAchievement("scrapper"), true);
+      // Close the modal first: otherwise it covers the toast in the menu.
+      // This is only a visual preview and never changes achievement progress.
+      dialog.hide();
+      Core.app.post(function(){
+        showAchievementToast(findAchievement("scrapper"), true);
+      });
     });
     dialog.buttons.button(bundleText("sa.close", "CLOSE"), steamFilterStyle(false), function(){ dialog.hide(); });
     dialog.closeOnBack();
