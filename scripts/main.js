@@ -312,21 +312,28 @@ function showAchievementToast(item, preview){
 
     function updateToastPosition(){
       try{
-        var width = Math.max(1, overlay.getWidth());
+        // A HUD child is not guaranteed to have been laid out at the moment it
+        // is inserted. Keep the overlay explicitly matched to its real parent.
+        var parent = inGame ? Vars.ui.hudGroup : Core.scene.root;
+        var width = Math.max(1, parent.getWidth());
+        var height = Math.max(1, parent.getHeight());
+        overlay.setSize(width, height);
+        overlay.setPosition(0, 0);
+
         var toastWidth = Math.min(maxWidth, width);
         container.setWidth(toastWidth);
         container.layout();
         container.setHeight(container.getPrefHeight());
 
-        // Flush against the right edge: no screen margin or guessed pixel offset.
+        // Always pin the toast to the actual right edge of the screen.
         var x = Math.max(0, width - toastWidth);
         var y = 0;
         if(inGame && placementFrame != null){
           placementFrame.validate();
-          var point = new Packages.arc.math.geom.Vec2(0, placementFrame.getHeight());
+          var point = new Packages.arc.math.geom.Vec2(placementFrame.getWidth(), placementFrame.getHeight());
           placementFrame.localToStageCoordinates(point);
           overlay.stageToLocalCoordinates(point);
-          // The popup's bottom edge sits just above the palette's current top edge.
+          // Keep the toast directly above the build palette, aligned to its right edge.
           y = Math.max(0, point.y + Packages.arc.util.Scl.scl(4));
         }
         container.setPosition(x, y);
