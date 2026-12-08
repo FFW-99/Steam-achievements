@@ -198,6 +198,13 @@ function saveProgress(){
   }
 }
 
+function achievementName(item){
+  return bundleText("sa.achievement." + item[0] + ".name", item[1]);
+}
+function achievementDescription(item){
+  return bundleText("sa.achievement." + item[0] + ".description", item[2]);
+}
+
 function findAchievement(id){
   for(var i = 0; i < ACHIEVEMENTS.length; i++){
     if(ACHIEVEMENTS[i][0] === id) return ACHIEVEMENTS[i];
@@ -266,8 +273,8 @@ function buildAchievementRows(list, filter){
     var item = ordered[i], isUnlocked = !!progress[ordered[i][0]];
     if(filter === "unlocked" && !isUnlocked) continue;
     if(filter === "locked" && isUnlocked) continue;
-    var title = item[3] && !isUnlocked ? bundleText("sa.hidden", "Hidden achievement") : item[1];
-    var description = item[3] && !isUnlocked ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
+    var title = item[3] && !isUnlocked ? bundleText("sa.hidden", "Hidden achievement") : achievementName(item);
+    var description = item[3] && !isUnlocked ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : achievementDescription(item);
     var status = isUnlocked ? "[accent]" + bundleText("sa.status-unlocked", "UNLOCKED") + "[]" : "[gray]" + bundleText("sa.status-locked", "LOCKED") + "[]";
     var mark = isUnlocked ? "[accent]✓[]" : "[gray]•[]";
     var date = isUnlocked ? "  [gray]" + achievementDate(item[0]) + "[]" : "";
@@ -582,7 +589,7 @@ function openAchievements(){
         if(activeFilter === "unlocked" && !isUnlocked) continue;
         if(activeFilter === "locked" && isUnlocked) continue;
         var hidden = !!item[3] && !isUnlocked;
-        var searchable = (hidden ? bundleText("sa.hidden", "Hidden achievement") + " " + bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[1] + " " + item[2]).toLowerCase();
+        var searchable = (hidden ? bundleText("sa.hidden", "Hidden achievement") + " " + bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : achievementName(item) + " " + achievementDescription(item)).toLowerCase();
         if(searchQuery.length > 0 && searchable.indexOf(searchQuery) < 0) continue;
         addAchievementCard(list, item);
         shown++;
@@ -607,11 +614,11 @@ function openAchievements(){
 
         var header = new Table(steamGradient());
         header.margin(16);
-        header.add("[white]MINDUSTRY  /  ACHIEVEMENTS[]").left().growX();
+        header.add("[white]" + bundleText("sa.header", "MINDUSTRY  /  ACHIEVEMENTS") + "[]").left().growX();
         header.add("[white]" + unlocked + " / " + total + "[]").right();
         header.row();
         header.add("[lightgray]" + percent + "% " + bundleText("sa.unlocked", "unlocked") + "[]").left().growX();
-        var medalName = percent >= 100 ? "PLATINUM" : percent >= 75 ? "GOLD" : percent >= 50 ? "SILVER" : percent >= 25 ? "BRONZE" : "—";
+        var medalName = percent >= 100 ? bundleText("sa.medal-platinum", "PLATINUM") : percent >= 75 ? bundleText("sa.medal-gold", "GOLD") : percent >= 50 ? bundleText("sa.medal-silver", "SILVER") : percent >= 25 ? bundleText("sa.medal-bronze", "BRONZE") : "—";
         var medalColor = percent >= 100 ? "dce5ee" : percent >= 75 ? "ffd45e" : percent >= 50 ? "c7d0da" : percent >= 25 ? "c9874b" : "82909e";
         header.add("[#" + medalColor + "]" + medalName + "[]").right();
         header.row();
