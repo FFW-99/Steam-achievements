@@ -249,16 +249,17 @@ function findAchievement(id){
   return null;
 }
 
-function showAchievementToast(item){
+function showAchievementToast(item, preview){
   if(item == null) return false;
   try{
+    // Real unlock notifications are only shown during gameplay. The preview
+    // button may also be used from the main menu.
+    if(!preview && (Vars.state == null || Vars.state.isMenu())) return false;
+
     var overlay = new Table();
     overlay.setFillParent(true);
     overlay.touchable = Packages.arc.scene.event.Touchable.disabled;
 
-    // Compact Steam-like achievement notification: square icon on the left,
-    // notification label and achievement name on the right. This is rendered
-    // by Mindustry; it is not the native Steam overlay.
     var panel = new Table(steamCardBackground(false));
     panel.margin(7);
     panel.defaults().pad(3);
@@ -274,45 +275,41 @@ function showAchievementToast(item){
     body.add(details).growX().left();
     panel.add(body).growX().row();
 
-    overlay.bottom().right();
-    overlay.add(panel)
-      .width(Math.min(350, Math.max(230, Core.graphics.getWidth() - 28)))
-      .pad(14).bottom().right();
-    overlay.color.a = 0;
-    var actions = Packages.arc.scene.actions.Actions;
-    // Enter from below and leave downward, like a desktop achievement toast.
-    panel.actions(actions.sequence(
-      actions.moveBy(0, -72, 0),
-      actions.moveBy(0, 72, 0.32, Packages.arc.math.Interp.pow3Out),
-      actions.delay(4.8),
-      actions.moveBy(0, -72, 0.28, Packages.arc.math.Interp.pow3In)
-    ));
-    overlay.actions(actions.sequence(
-      actions.fadeIn(0.25),
-      actions.delay(4.85),
-      actions.fadeOut(0.3, Packages.arc.math.Interp.fade),
-      actions.remove()
-    ));
+    // A compact bottom-center card that rises into view like a Steam toast.
+    var container = new Table();
+    container.add(panel);
+    container.pack();
+    overlay.bottom().center();
+    overlay.add(container).width(Math.min(350, Math.max(230, Core.graphics.getWidth() - 28)))
+      .padBottom(14).bottom().center();
 
-    // In a running world, put the toast in the HUD behind its final child:
-    // Mindustry builds the block-selection panel last in HudFragment.
-    // This keeps the notification visible around the panel without covering it.
-    var inGame = false;
-    try{
-      inGame = Vars.state != null && !Vars.state.isMenu() &&
-        Vars.ui != null && Vars.ui.hudGroup != null;
-    }catch(stateError){}
+    var inGame = Vars.state != null && Vars.state.isGame() && Vars.ui != null && Vars.ui.hudGroup != null;
     if(inGame){
-      var hud = Vars.ui.hudGroup;
-      var children = hud.getChildren();
-      if(children != null && children.size > 0){
-        hud.addChildBefore(children.peek(), overlay);
-      }else{
-        hud.addChild(overlay);
-      }
+      // Insert immediately before the placement fragment, so the block palette
+      // is drawn above this notification when their screen areas overlap.
+      var children = Vars.ui.hudGroup.getChildren();
+      var index = Math.max(0, children.size - 1);
+      Vars.ui.hudGroup.addChildAt(index, overlay);
     }else{
       Core.scene.add(overlay);
     }
+
+    container.setTranslation(0, -container.getPrefHeight());
+    container.color.a = 0;
+    if(!preview) Sounds.message.play();
+    var height = container.getPrefHeight();
+    container.actions(Packages.arc.scene.actions.Actions.sequence(
+      Packages.arc.scene.actions.Actions.parallel(
+        Packages.arc.scene.actions.Actions.translateBy(0, height, 0.65, Packages.arc.math.Interp.fade),
+        Packages.arc.scene.actions.Actions.fadeIn(0.65)
+      ),
+      Packages.arc.scene.actions.Actions.delay(3.6),
+      Packages.arc.scene.actions.Actions.parallel(
+        Packages.arc.scene.actions.Actions.translateBy(0, -height, 0.35, Packages.arc.math.Interp.fade),
+        Packages.arc.scene.actions.Actions.fadeOut(0.35)
+      ),
+      Packages.arc.scene.actions.Actions.run(function(){ overlay.remove(); })
+    ));
     return true;
   }catch(error){
     print("[Steam Achievements] Achievement popup failed: " + error);
@@ -793,7 +790,7 @@ function openAchievements(){
     dialog.buttons.defaults().size(180, 46).pad(4);
     dialog.buttons.button(bundleText("sa.preview", bundleText("sa.toast", "Achievement unlocked")), Icon.play, function(){
       // Preview only: does not touch saved progress or unlock any achievement.
-      showAchievementToast(findAchievement("scrapper"));
+      showAchievementToast(findAchievement("scrapper"), true);
     });
     dialog.buttons.button(bundleText("sa.close", "CLOSE"), steamFilterStyle(false), function(){ dialog.hide(); });
     dialog.closeOnBack();
