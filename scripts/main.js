@@ -307,6 +307,9 @@ function showAchievementToast(item, preview){
     panel.add(body).growX().row();
 
     var container = new Table();
+    var toastStackEntry = {container:container, overlay:overlay};
+    if(typeof activeAchievementToasts === "undefined") activeAchievementToasts = [];
+    activeAchievementToasts.push(toastStackEntry);
     var inGame = Vars.state != null && !Vars.state.isMenu() && Vars.ui != null && Vars.ui.hudGroup != null;
     var maxWidth = 350;
     container.add(panel).growX();
@@ -351,6 +354,11 @@ function showAchievementToast(item, preview){
           overlay.stageToLocalCoordinates(point);
           y = Math.max(0, point.y + Packages.arc.util.Scl.scl(4));
         }
+        var stackIndex = activeAchievementToasts.indexOf(toastStackEntry);
+        if(stackIndex < 0) stackIndex = 0;
+        // New notifications are stacked upward, never drawn on top of an
+        // earlier notification. Recomputed every frame for changing heights.
+        y += stackIndex * (container.getHeight() + Packages.arc.util.Scl.scl(8));
         container.setPosition(x, y);
       }catch(positionError){
         print("[Steam Achievements] Toast positioning failed: " + positionError);
@@ -383,7 +391,11 @@ function showAchievementToast(item, preview){
         Packages.arc.scene.actions.Actions.translateBy(0, -height, 0.35, Packages.arc.math.Interp.fade),
         Packages.arc.scene.actions.Actions.fadeOut(0.35)
       ),
-      Packages.arc.scene.actions.Actions.run(function(){ overlay.remove(); })
+      Packages.arc.scene.actions.Actions.run(function(){
+        overlay.remove();
+        var stackIndex = activeAchievementToasts.indexOf(toastStackEntry);
+        if(stackIndex >= 0) activeAchievementToasts.splice(stackIndex, 1);
+      })
     ));
     return true;
   }catch(error){
@@ -951,6 +963,8 @@ function safeEvent(eventType, handler, name){
   }
 }
 
+var activeAchievementToasts = [];
+
 function installEventHooks(){
   // Every hook is isolated: one unsupported event cannot stop the others.
   safeEvent(typeof ResearchEvent !== "undefined" ? ResearchEvent : null, function(event){
@@ -979,6 +993,112 @@ function installEventHooks(){
       if(Vars.state != null && Vars.state.rules != null && Vars.state.rules.wave >= 100) unlock("tenacious");
     }catch(error){}
   }, "WaveEvent");
+
+  // Mindustry v146 exposes these gameplay actions as Trigger events.
+  var triggerAchievements = [
+    ["openWiki", "scholar"], ["openConsole", "hackerman"],
+    ["enablePixelation", "classic-mode"], ["unitCommandAttack", "direct-assault"],
+    ["turretCool", "efficiency"], ["forceProjectorBreak", "shields-down"],
+    ["shockwaveTowerUse", "neutralized"], ["neoplasmReact", "outbreak"],
+    ["exclusionDeath", "listened"], ["suicideBomb", "kamikaze"],
+    ["flameAmmo", "incinerate"], ["impactPower", "ignition"],
+    ["blastGenerator", "bad-idea"], ["thoriumReactorOverheat", "spectacular-disaster"]
+  ];
+  for(var t = 0; t < triggerAchievements.length; t++){
+    (function(triggerName, achievementId){
+      try{
+        var trigger = Trigger[triggerName];
+        if(trigger != null) Events.run(trigger, function(){ unlock(achievementId); });
+      }catch(triggerError){
+        print("[Steam Achievements] Trigger hook skipped (" + triggerName + "): " + triggerError);
+      }
+    })(triggerAchievements[t][0], triggerAchievements[t][1]);
+  }
+
+  safeEvent(typeof UnitDestroyEvent !== "undefined" ? UnitDestroyEvent : null, function(event){
+    try{
+      if(event != null && event.unit != null && Vars.state != null &&
+        event.unit.team != Vars.state.rules.defaultTeam){
+        progress.__stats = progress.__stats || {};
+        progress.__stats.enemyUnits = (progress.__stats.enemyUnits || 0) + 1;
+        saveProgress();
+        if(progress.__stats.enemyUnits >= 1000) unlock("scrapper");
+        if(progress.__stats.enemyUnits >= 100000) unlock("purge");
+      }
+    }catch(error){ print("[Steam Achievements] Unit counter: " + error); }
+  }, "UnitDestroyEvent");
+
+  safeEvent(typeof BlockBuildEndEvent !== "undefined" ? BlockBuildEndEvent : null, function(event){
+    try{
+      if(event != null && !event.breaking && Vars.state != null &&
+        event.team == Vars.state.rules.defaultTeam){
+        progress.__stats = progress.__stats || {};
+        progress.__stats.blocksBuilt = (progress.__stats.blocksBuilt || 0) + 1;
+        saveProgress();
+        if(progress.__stats.blocksBuilt >= 10000) unlock("create");
+        if(event.tile != null && event.tile.block != null &&
+          String(event.tile.block.name).indexOf("ground-factory") >= 0) unlock("it-begins");
+        if(event.tile != null && event.tile.block != null &&
+          String(event.tile.block.name).indexOf("mend-projector") >= 0) unlock("mending");
+        if(event.tile != null && event.tile.block != null &&
+          String(event.tile.block.name).indexOf("overdrive-projector") >= 0) unlock("overdrive");
+      }
+    }catch(error){ print("[Steam Achievements] Block build handler: " + error); }
+  }, "BlockBuildEndEvent");
+
+  safeEvent(typeof BlockDestroyEvent !== "undefined" ? BlockDestroyEvent : null, function(event){
+    try{
+      if(event != null && event.tile != null && event.tile.block != null &&
+        Vars.state != null && event.tile.team() != Vars.state.rules.defaultTeam){
+        progress.__stats = progress.__stats || {};
+        progress.__stats.enemyBlocks = (progress.__stats.enemyBlocks || 0) + 1;
+        saveProgress();
+        if(progress.__stats.enemyBlocks >= 1000) unlock("raze");
+      }
+    }catch(error){ print("[Steam Achievements] Block destroy handler: " + error); }
+  }, "BlockDestroyEvent");
+
+  safeEvent(typeof UnitCreateEvent !== "undefined" ? UnitCreateEvent : null, function(event){
+    try{
+      if(event != null && event.unit != null && Vars.state != null &&
+        event.unit.team == Vars.state.rules.defaultTeam){
+        progress.__stats = progress.__stats || {};
+        progress.__stats.unitsBuilt = (progress.__stats.unitsBuilt || 0) + 1;
+        saveProgress();
+        if(progress.__stats.unitsBuilt >= 1000) unlock("legions");
+      }
+    }catch(error){ print("[Steam Achievements] Unit create handler: " + error); }
+  }, "UnitCreateEvent");
+
+  safeEvent(typeof SectorCaptureEvent !== "undefined" ? SectorCaptureEvent : null, function(event){
+    try{
+      if(event != null && event.sector != null){
+        if(String(event.sector.planet.name).toLowerCase().indexOf("erekir") >= 0 &&
+          event.sector.isLastSector()) unlock("erekir-completion");
+        if(String(event.sector.planet.name).toLowerCase().indexOf("serpulo") >= 0 &&
+          event.sector.isLastSector()) unlock("serpulo-completion");
+      }
+    }catch(error){}
+  }, "SectorCaptureEvent");
+
+  safeEvent(typeof SchematicCreateEvent !== "undefined" ? SchematicCreateEvent : null, function(){
+    progress.__stats = progress.__stats || {};
+    progress.__stats.schematics = (progress.__stats.schematics || 0) + 1;
+    saveProgress();
+    if(progress.__stats.schematics >= 20) unlock("architect");
+    if(progress.__stats.schematics >= 500) unlock("designer");
+  }, "SchematicCreateEvent");
+
+  safeEvent(typeof MapMakeEvent !== "undefined" ? MapMakeEvent : null, function(){
+    progress.__stats = progress.__stats || {};
+    progress.__stats.maps = (progress.__stats.maps || 0) + 1;
+    saveProgress();
+    if(progress.__stats.maps >= 10) unlock("mapper");
+  }, "MapMakeEvent");
+
+  safeEvent(typeof PlayerJoin !== "undefined" ? PlayerJoin : null, function(){
+    unlock("full-experience");
+  }, "PlayerJoin");
 }
 
 loadProgress();
