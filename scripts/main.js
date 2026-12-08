@@ -244,8 +244,7 @@ function achievementDescription(item){
 
 function formatAchievementNumber(value){
   var n = Math.max(0, Math.floor(Number(value) || 0));
-  try{ return Packages.arc.util.Strings.format("[accent]@[]", Packages.arc.util.Strings.autoFixed(n, 0)); }
-  catch(error){ return String(n).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","); }
+  return String(n).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",");
 }
 
 function achievementProgressText(id){
@@ -259,6 +258,7 @@ function achievementProgressText(id){
   else if(id === "architect"){ current = stats.schematics || 0; target = 20; }
   else if(id === "designer"){ current = stats.schematics || 0; target = 500; }
   else if(id === "mapper"){ current = stats.maps || 0; target = 10; }
+  else if(id === "endless-shipments"){ current = stats.itemsLaunched || 0; target = 100000; }
   if(current == null || target == null) return null;
   return formatAchievementNumber(Math.min(current, target)) + " / " + formatAchievementNumber(target);
 }
@@ -1117,6 +1117,17 @@ function installEventHooks(){
     if(progress.__stats.schematics >= 20) unlock("architect");
     if(progress.__stats.schematics >= 500) unlock("designer");
   }, "SchematicCreateEvent");
+
+  safeEvent(typeof LaunchItemEvent !== "undefined" ? LaunchItemEvent : null, function(event){
+    try{
+      if(event != null && event.stack != null){
+        progress.__stats = progress.__stats || {};
+        progress.__stats.itemsLaunched = (progress.__stats.itemsLaunched || 0) + Math.max(0, Number(event.stack.amount) || 0);
+        saveProgress();
+        if(progress.__stats.itemsLaunched >= 100000) unlock("endless-shipments");
+      }
+    }catch(error){ print("[Steam Achievements] Launch counter: " + error); }
+  }, "LaunchItemEvent");
 
   safeEvent(typeof MapMakeEvent !== "undefined" ? MapMakeEvent : null, function(){
     progress.__stats = progress.__stats || {};
