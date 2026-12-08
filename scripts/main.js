@@ -275,15 +275,22 @@ function showAchievementToast(item, preview){
     body.add(details).growX().left();
     panel.add(body).growX().row();
 
-    // Keep the toast in the bottom-right corner. During gameplay, lift it
-    // above the lower-right block palette so it does not cover build controls.
+    // Anchor to the screen edges and scale the gameplay lift with screen height.
+    // This avoids a fixed offset behaving badly on phones, tablets and desktops.
     var container = new Table();
     container.add(panel);
     container.pack();
     var inGame = Vars.state != null && !Vars.state.isMenu() && Vars.ui != null && Vars.ui.hudGroup != null;
+    var screenWidth = Math.max(1, Core.graphics.getWidth());
+    var screenHeight = Math.max(1, Core.graphics.getHeight());
+    var toastWidth = Math.max(120, Math.min(350, screenWidth - 36));
+    var rightMargin = Math.max(12, Math.min(22, screenWidth * 0.025));
+    var bottomMargin = inGame
+      ? Math.max(140, Math.min(260, screenHeight * 0.20))
+      : Math.max(14, Math.min(22, screenHeight * 0.025));
     overlay.bottom().right();
-    overlay.add(container).width(Math.min(350, Math.max(230, Core.graphics.getWidth() - 28)))
-      .padRight(14).padBottom(inGame ? 240 : 14).bottom().right();
+    overlay.add(container).width(toastWidth)
+      .padRight(rightMargin).padBottom(bottomMargin).bottom().right();
 
     if(inGame){
       // Insert immediately before the placement fragment, so the block palette
