@@ -73,7 +73,7 @@ var ACHIEVEMENTS = [
   ["bad-idea","Bad Idea","Insert blast compound into a combustion generator.",true],
   ["contamination","Contamination","Have a Neoplasia Reactor explode due to neoplasm buildup."],
   ["modified","Modified","Install a mod."],
-  ["hidden-87","Hidden achievement","Details will be revealed once unlocked.",true],
+  ["hidden-87","Router Language","Select the Router language.",true],
   ["full-experience","The Full Experience","Join a community server."],
   ["hackerman","Hackerman","Open the scripting console."],
   ["direct-control","Direct Control","Manually command a turret."],
@@ -1211,9 +1211,6 @@ function installNativeAchievementConditions(){
           unlock("distribution");
         }
         if(tile.build != null && block == Blocks.groundFactory) unlock("it-begins");
-        if(block == Blocks.coreNucleus && Vars.state.rules.sector == SectorPresets.groundZero.sector){
-          unlock("behind-enemy-lines");
-        }
         if(tile.build != null && (String(block.name) == "mend-projector" || String(block.name) == "regen-projector")) unlock("mending");
         if(String(block.name) == "overdrive-projector") unlock("overdrive");
         if(String(block.name) == "water-extractor"){
@@ -1260,13 +1257,11 @@ function installNativeAchievementConditions(){
       var sector = event.sector;
       if((sector.isBeingPlayed() || (Vars.net != null && Vars.net.client()))){
         if(Vars.state.wave <= 5 && Vars.state.rules.attackMode) unlock("blitz");
-        if(Vars.state.stats.buildingsDestroyed == 0) unlock("hidden-87");
       }
       if(Vars.state.rules.attackMode){
         var attackWins = addStat("attackWins", 1);
         if(attackWins >= 10) unlock("conqueror");
       }
-      if(!sector.isBeingPlayed() && (Vars.net == null || !Vars.net.client())) unlock("hidden-87");
       if(sector.planet == Planets.serpulo &&
         !sector.planet.sectors.contains(function(sec){ return !sec.hasBase(); })){
         unlock("global-domination");
@@ -1473,7 +1468,7 @@ function installEventHooks(){
   var triggerAchievements = [
     ["openWiki", "scholar"], ["openConsole", "hackerman"],
     ["importMod", "modified"], ["enablePixelation", "classic-mode"],
-    ["unitCommandAttack", "direct-assault"], ["unitCommandBoost", "airborne"],
+    ["unitCommandAttack", "direct-assault"],
     ["turretCool", "efficiency"], ["forceProjectorBreak", "shields-down"],
     ["shockwaveTowerUse", "neutralized"], ["neoplasmReact", "outbreak"],
     ["exclusionDeath", "listened"], ["suicideBomb", "kamikaze"],
@@ -1612,7 +1607,8 @@ function installEventHooks(){
     try{
       if(event != null && event.sector != null && event.loadout != null &&
         event.sector.planet != null &&
-        String(event.sector.planet.name).toLowerCase().indexOf("serpulo") >= 0){
+        String(event.sector.planet.name).toLowerCase().indexOf("serpulo") >= 0 &&
+        Vars.schematics != null && !Vars.schematics.isDefaultLoadout(event.loadout)){
         unlock("loadout");
       }
     }catch(error){ print("[Steam Achievements] Loadout handler: " + error); }
@@ -1638,22 +1634,6 @@ function installEventHooks(){
       }
     }catch(error){ print("[Steam Achievements] Turret command handler: " + error); }
   }, "BuildingCommandEvent");
-
-  safeEvent(typeof GameOverEvent !== "undefined" ? GameOverEvent : null, function(event){
-    try{
-      if(event == null || Vars.state == null || Vars.state.rules == null ||
-        Vars.player == null || event.winner != Vars.player.team()) return;
-      progress.__stats = progress.__stats || {};
-      if(Vars.state.rules.attackMode){
-        progress.__stats.attackWins = (progress.__stats.attackWins || 0) + 1;
-        if(progress.__stats.attackWins >= 10) unlock("conqueror");
-      }else if(Vars.state.rules.pvp){
-        progress.__stats.pvpWins = (progress.__stats.pvpWins || 0) + 1;
-        if(progress.__stats.pvpWins >= 10) unlock("champion");
-      }
-      saveProgress();
-    }catch(error){ print("[Steam Achievements] Match win handler: " + error); }
-  }, "GameOverEvent");
 
   safeEvent(typeof UnitDestroyEvent !== "undefined" ? UnitDestroyEvent : null, function(event){
     try{
