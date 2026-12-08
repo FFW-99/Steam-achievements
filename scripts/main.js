@@ -926,7 +926,8 @@ function addMainMenuButton(){
     // Use the icon overload so Android creates the same fully styled
     // MobileButton as the built-in menu entries (not a text-only/no-style item).
     Vars.ui.menufrag.addButton(bundleText("sa.menu", "Achievements"), achievementTrophyIcon(), function(){
-      writeDiagnosticLog("Achievements button pressed", null);\n      print("[Steam Achievements] Achievements button pressed.");
+      writeDiagnosticLog("Achievements button pressed", null);
+      print("[Steam Achievements] Achievements button pressed.");
       openAchievements();
     });
 
