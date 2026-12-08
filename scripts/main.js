@@ -379,9 +379,10 @@ function showAchievementToast(item, preview){
         container.layout();
         container.setHeight(container.getPrefHeight());
 
-        // Right edge in every mode. In-game, lift only to the actual top edge
-        // of the compact build palette panel, keeping the toast bottom-right.
-        var x = Math.max(0, width - toastWidth);
+        // In gameplay, center the notification horizontally at the bottom
+        // edge of the available area above the build palette. Keep the main
+        // menu placement at the bottom-right.
+        var x = inGame ? Math.max(0, (width - toastWidth) / 2) : Math.max(0, width - toastWidth);
         var y = 0;
         if(inGame && placementPanel != null){
           placementPanel.validate();
