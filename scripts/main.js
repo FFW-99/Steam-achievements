@@ -198,7 +198,7 @@ function routerize(value){
       return source;
     }
   }
-  return source.replace(/\\S/g, symbol);
+  return source.replace(/\S/g, symbol);
 }
 
 function bundleText(key, fallback){
