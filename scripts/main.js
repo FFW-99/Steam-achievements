@@ -254,7 +254,7 @@ function showAchievementToast(item){
   try{
     var overlay = new Table();
     overlay.setFillParent(true);
-    overlay.touchable = Touchable.disabled;
+    overlay.touchable = Packages.arc.scene.event.Touchable.disabled;
 
     // Steam-style desktop achievement popup: dark slate panel, blue title bar,
     // achievement artwork, title and description. This is a local Mindustry UI,
@@ -281,11 +281,11 @@ function showAchievementToast(item){
     overlay.bottom().right();
     overlay.add(panel).width(Math.min(420, Math.max(260, Core.graphics.getWidth() - 36))).pad(18).bottom().right();
     overlay.color.a = 0;
-    overlay.actions(Actions.sequence(
-      Actions.fadeIn(0.2),
-      Actions.delay(4.8),
-      Actions.fadeOut(0.4, Interp.fade),
-      Actions.remove()
+    overlay.actions(Packages.arc.scene.actions.Actions.sequence(
+      Packages.arc.scene.actions.Actions.fadeIn(0.2),
+      Packages.arc.scene.actions.Actions.delay(4.8),
+      Packages.arc.scene.actions.Actions.fadeOut(0.4, Packages.arc.math.Interp.fade),
+      Packages.arc.scene.actions.Actions.remove()
     ));
     Core.scene.add(overlay);
     return true;
