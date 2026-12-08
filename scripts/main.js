@@ -561,6 +561,12 @@ function copyErrorReport(report){
 
 function showCopyableError(context, error){
   var report = errorReport(context, error);
+  try{
+    Core.settings.put(ERROR_STORE_KEY, report);
+    Core.settings.forceSave();
+  }catch(saveError){
+    print("[Steam Achievements] Could not save error report: " + saveError);
+  }
   print(report);
 
   try{
@@ -946,7 +952,30 @@ function openAchievements(){
 }
 
 var achievementsButtonRegistered = false;
+var lastErrorButtonRegistered = false;
 var achievementsTrophyDrawable = null;
+
+function installLastErrorButton(){
+  if(lastErrorButtonRegistered) return;
+  try{
+    if(Vars.ui == null || Vars.ui.menufrag == null) return;
+    var report = "";
+    try{ report = String(Core.settings.getString(ERROR_STORE_KEY, "")); }catch(error){}
+    if(report.length === 0) return;
+    Vars.ui.menufrag.addButton(bundleText("sa.copy-error-action", "COPY ERROR"), Icon.warning, function(){
+      var latest = "";
+      try{ latest = String(Core.settings.getString(ERROR_STORE_KEY, "")); }catch(error){}
+      if(latest.length === 0){
+        Vars.ui.showInfo("No saved error report.");
+        return;
+      }
+      copyErrorReport(latest);
+    });
+    lastErrorButtonRegistered = true;
+  }catch(error){
+    print("[Steam Achievements] Last-error button registration failed: " + error);
+  }
+}
 function achievementTrophyIcon(){
   if(achievementsTrophyDrawable != null) return achievementsTrophyDrawable;
   var pixmap = null;
@@ -987,6 +1016,7 @@ function achievementTrophyIcon(){
 }
 
 function addMainMenuButton(){
+  installLastErrorButton();
   if(achievementsButtonRegistered) return;
   try{
     if(Vars.ui == null || Vars.ui.menufrag == null) return;
