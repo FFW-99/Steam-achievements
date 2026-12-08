@@ -169,11 +169,20 @@ var progress = {};
 
 function isRouterLanguage(){
   try{
-    var locale = Core.bundle.getLocale();
-    if(locale == null) return false;
-    var language = String(locale.getLanguage()).toLowerCase();
-    var localeName = String(locale.toString()).toLowerCase();
-    return language === "router" || localeName === "router";
+    // Mindustry v146 stores the selected language in this setting.
+    // Core.bundle.getLocale() may point at a fallback bundle, so check the
+    // actual user selection first.
+    var selected = String(Core.settings.getString("locale", "default")).toLowerCase();
+    if(selected === "router") return true;
+    try{
+      var locale = Core.bundle.getLocale();
+      if(locale != null){
+        var language = String(locale.getLanguage()).toLowerCase();
+        var localeName = String(locale.toString()).toLowerCase();
+        if(language === "router" || localeName === "router") return true;
+      }
+    }catch(bundleError){}
+    return false;
   }catch(error){
     return false;
   }
