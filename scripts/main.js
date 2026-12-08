@@ -847,7 +847,8 @@ function openAchievements(){
 
         dialog.cont.pane(list).grow().row();
       }catch(error){
-        writeDiagnosticLog("Achievements UI rebuild failed", error);\n        print("[Steam Achievements] Simple achievements UI failed: " + error);
+        writeDiagnosticLog("Achievements UI rebuild failed", error);
+        print("[Steam Achievements] Simple achievements UI failed: " + error);
         try{ dialog.hide(); }catch(ignored){}
         try{ Vars.ui.showInfo("Achievements could not be displayed: " + String(error)); }catch(ignored2){}
       }
@@ -866,7 +867,8 @@ function openAchievements(){
     dialog.closeOnBack();
     dialog.show();
   }catch(error){
-    writeDiagnosticLog("Opening achievements window failed", error);\n    print("[Steam Achievements] Could not open achievements window: " + error);
+    writeDiagnosticLog("Opening achievements window failed", error);
+    print("[Steam Achievements] Could not open achievements window: " + error);
     try{ if(dialog != null) dialog.hide(); }catch(ignored){}
     try{ Vars.ui.showInfo("Achievements could not be opened: " + String(error)); }catch(ignored2){}
   }
