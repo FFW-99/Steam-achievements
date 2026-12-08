@@ -1502,19 +1502,24 @@ function installEventHooks(){
     }catch(error){ print("[Steam Achievements] Research handler: " + error); }
   }, "ResearchEvent");
 
-  safeEvent(typeof UnitDrownEvent !== "undefined" ? UnitDrownEvent : null, function(){
-    unlock("naval-units");
+  safeEvent(typeof UnitDrownEvent !== "undefined" ? UnitDrownEvent : null, function(event){
+    try{
+      if(Vars.state != null && Vars.state.isCampaign() && event != null &&
+        event.unit != null && event.unit.isPlayer()) unlock("naval-units");
+    }catch(error){}
   }, "UnitDrownEvent");
 
   safeEvent(typeof PlayEvent !== "undefined" ? PlayEvent : null, function(){
     try{
-      if(Vars.state != null && Vars.state.rules != null && Vars.state.rules.wave >= 100) unlock("tenacious");
+      if(Vars.state != null && Vars.state.isCampaign() && Vars.state.rules != null &&
+        Vars.state.rules.wave >= 100) unlock("tenacious");
     }catch(error){}
   }, "PlayEvent");
 
   safeEvent(typeof WaveEvent !== "undefined" ? WaveEvent : null, function(){
     try{
-      if(Vars.state != null && Vars.state.rules != null && Vars.state.rules.wave >= 100) unlock("tenacious");
+      if(Vars.state != null && Vars.state.isCampaign() && Vars.state.rules != null &&
+        Vars.state.rules.wave >= 100) unlock("tenacious");
     }catch(error){}
   }, "WaveEvent");
 
@@ -1533,7 +1538,15 @@ function installEventHooks(){
     (function(triggerName, achievementId){
       try{
         var trigger = Trigger[triggerName];
-        if(trigger != null) Events.run(trigger, function(){ unlock(achievementId); });
+        if(trigger != null) Events.run(trigger, function(){
+          var campaignOnly = [
+            "direct-assault","efficiency","shields-down","neutralized","outbreak",
+            "kamikaze","incinerate","ignition","bad-idea","spectacular-disaster"
+          ];
+          if(campaignOnly.indexOf(achievementId) >= 0 &&
+            (Vars.state == null || !Vars.state.isCampaign())) return;
+          unlock(achievementId);
+        });
       }catch(triggerError){
         print("[Steam Achievements] Trigger hook skipped (" + triggerName + "): " + triggerError);
       }
@@ -1655,8 +1668,13 @@ function installEventHooks(){
     unlock("creator");
   }, "MapPublishEvent");
 
-  safeEvent(typeof GeneratorPressureExplodeEvent !== "undefined" ? GeneratorPressureExplodeEvent : null, function(){
-    unlock("contamination");
+  safeEvent(typeof GeneratorPressureExplodeEvent !== "undefined" ? GeneratorPressureExplodeEvent : null, function(event){
+    try{
+      if(Vars.state != null && Vars.state.isCampaign() && event != null &&
+        event.build != null && event.build.block == Blocks.neoplasiaReactor){
+        unlock("contamination");
+      }
+    }catch(error){ print("[Steam Achievements] Neoplasia explosion handler: " + error); }
   }, "GeneratorPressureExplodeEvent");
 
   safeEvent(typeof SectorLaunchLoadoutEvent !== "undefined" ? SectorLaunchLoadoutEvent : null, function(event){
