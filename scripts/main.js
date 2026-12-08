@@ -164,7 +164,6 @@ function achievementSprite(id){
 
 var steamSearchStyle = null;
 var STORE_KEY = "steam-achievements.progress.v1";
-var ERROR_STORE_KEY = "steam-achievements.last-error.v1";
 var progress = {};
 
 function isRouterLanguage(){
@@ -561,12 +560,6 @@ function copyErrorReport(report){
 
 function showCopyableError(context, error){
   var report = errorReport(context, error);
-  try{
-    Core.settings.put(ERROR_STORE_KEY, report);
-    Core.settings.forceSave();
-  }catch(saveError){
-    print("[Steam Achievements] Could not save error report: " + saveError);
-  }
   print(report);
 
   try{
@@ -662,16 +655,17 @@ function steamCardBackground(value){
 }
 
 function steamSearchFieldStyle(){
-  if(steamSearchStyle != null) return steamSearchStyle;
-  steamSearchStyle = new TextField.TextFieldStyle(Styles.defaultField);
+  // Build the style locally instead of relying on a cached global. This avoids
+  // Rhino ReferenceError issues when the script is reloaded by the mod loader.
+  var style = new TextField.TextFieldStyle(Styles.defaultField);
   var bg = steamCardBackground(false);
-  steamSearchStyle.background = bg;
-  steamSearchStyle.focusedBackground = steamGradient();
-  steamSearchStyle.disabledBackground = bg;
-  steamSearchStyle.invalidBackground = bg;
-  steamSearchStyle.fontColor = Color.valueOf("e4edf5");
-  steamSearchStyle.focusedFontColor = Color.white;
-  return steamSearchStyle;
+  style.background = bg;
+  style.focusedBackground = steamGradient();
+  style.disabledBackground = bg;
+  style.invalidBackground = bg;
+  style.fontColor = Color.valueOf("e4edf5");
+  style.focusedFontColor = Color.white;
+  return style;
 }
 
 function steamSecretBackground(){
@@ -952,30 +946,7 @@ function openAchievements(){
 }
 
 var achievementsButtonRegistered = false;
-var lastErrorButtonRegistered = false;
 var achievementsTrophyDrawable = null;
-
-function installLastErrorButton(){
-  if(lastErrorButtonRegistered) return;
-  try{
-    if(Vars.ui == null || Vars.ui.menufrag == null) return;
-    var report = "";
-    try{ report = String(Core.settings.getString(ERROR_STORE_KEY, "")); }catch(error){}
-    if(report.length === 0) return;
-    Vars.ui.menufrag.addButton(bundleText("sa.copy-error-action", "COPY ERROR"), Icon.warning, function(){
-      var latest = "";
-      try{ latest = String(Core.settings.getString(ERROR_STORE_KEY, "")); }catch(error){}
-      if(latest.length === 0){
-        Vars.ui.showInfo("No saved error report.");
-        return;
-      }
-      copyErrorReport(latest);
-    });
-    lastErrorButtonRegistered = true;
-  }catch(error){
-    print("[Steam Achievements] Last-error button registration failed: " + error);
-  }
-}
 function achievementTrophyIcon(){
   if(achievementsTrophyDrawable != null) return achievementsTrophyDrawable;
   var pixmap = null;
@@ -1016,7 +987,6 @@ function achievementTrophyIcon(){
 }
 
 function addMainMenuButton(){
-  installLastErrorButton();
   if(achievementsButtonRegistered) return;
   try{
     if(Vars.ui == null || Vars.ui.menufrag == null) return;
