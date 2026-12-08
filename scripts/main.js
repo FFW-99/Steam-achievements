@@ -189,10 +189,10 @@ function routerize(value){
   }catch(colorError){}
   var symbol;
   try{
-    symbol = String(Packages.mindustry.gen.Iconc.blockRouter);
+    symbol = Packages.java.lang.Character.toString(Packages.mindustry.gen.Iconc.blockRouter);
   }catch(iconError){
     try{
-      symbol = String(Iconc.blockRouter);
+      symbol = Packages.java.lang.Character.toString(Iconc.blockRouter);
     }catch(globalIconError){
       print("[Steam Achievements] Router glyph unavailable: " + globalIconError);
       return source;
