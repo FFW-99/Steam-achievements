@@ -759,198 +759,91 @@ function rarityLabel(value){
 }
 
 function openAchievements(){
+  var dialog = null;
   try{
-    var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
+    dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
     var activeFilter = "all";
-
-    function addAchievementCard(parent, item){
-      var isUnlocked = !!progress[item[0]];
-      // All conditions stay visible, including those for secret achievements.
-      var hidden = false;
-      var title = achievementName(item);
-      var description = achievementDescription(item);
-      var rate = achievementRarity(item[0]);
-      var tier = rarityTier(rate);
-      // Steam marks achievements below 10% global unlock rate as rare.
-      // Keep the animated halo only for that rare group, not common awards.
-      var glow = rate != null && rate <= 14.0;
-      var glowColor = achievementRarityColor(rate);
-
-      // Match Steam presentation: keep the card neutral; rarity glow belongs to the icon only.
-      var card = new Table(steamCardBackground(false));
-      card.margin(7);
-      card.defaults().pad(3);
-
-      if(hidden){
-        var secretBadge = new Table(steamSecretBackground());
-        secretBadge.image(Icon.lock).size(23).color(Color.valueOf("c4b0e8")).padRight(2);
-        secretBadge.add("[white]?[]").center();
-        card.add(secretBadge).size(48, 48).padRight(10);
-      }else{
-        var iconFrame = new Table(glow ? steamIconGlowBackground(tier, false) : steamCardBackground(false));
-        iconFrame.image(achievementSprite(item[0])).size(40).color(isUnlocked ? Color.white : Color.valueOf("8d9aa7"));
-        if(glow){
-          // Rare achievements get a gentle breathing glow, like Steam's rarity treatment.
-          // Only the small icon tile changes; no color is applied to the card or text.
-          iconFrame.update(function(){
-            try{
-              var pulse = (Math.sin(Core.graphics.getFrameId() / 18) + 1) / 2;
-              iconFrame.setBackground(steamIconGlowBackground(tier, pulse < 0.5));
-            }catch(error){}
-          });
-        }
-        card.add(iconFrame).size(56, 56).padRight(10);
-      }
-
-      var info = new Table();
-      info.left();
-      info.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().growX().row();
-      info.add("[gray]" + description + "[]").left().growX().wrap().row();
-      var counterText = achievementProgressText(item[0]);
-      if(counterText != null){
-        info.add("[lightgray]" + counterText + "[]").left().padTop(3).row();
-      }
-      var rarityText = rate == null ? "?" : rate.toFixed(1) + "%";
-      info.add("[" + (glow ? "accent" : "lightgray") + "]" + rarityText + " " + bundleText("sa.players-earned", "OF PLAYERS") + "  ·  " + rarityLabel(rate) + "[]").left().padTop(4).row();
-      card.add(info).growX().left();
-
-      var right = new Table();
-      right.right();
-      right.add((isUnlocked ? "[accent]" : "[gray]") + (isUnlocked ? bundleText("sa.status-unlocked", "UNLOCKED") : bundleText("sa.status-locked", "LOCKED")) + "[]").right().row();
-      if(isUnlocked) right.add("[lightgray]" + achievementDate(item[0]) + "[]").right().row();
-      card.add(right).width(104).right();
-
-      parent.add(card).growX().pad(3).row();
-    }
-
-    var searchQuery = "";
     var list = new Table();
-    // Keep the first rows anchored to the top of the scrollable list.
-    list.left().top();
-
-    function renderList(){
-      list.clearChildren();
-      var ordered = orderedAchievements();
-      var shown = 0;
-      for(var i = 0; i < ordered.length; i++){
-        var item = ordered[i];
-        var isUnlocked = !!progress[item[0]];
-        if(activeFilter === "unlocked" && !isUnlocked) continue;
-        if(activeFilter === "locked" && isUnlocked) continue;
-        var searchable = (achievementName(item) + " " + achievementDescription(item)).toLowerCase();
-        if(searchQuery.length > 0 && searchable.indexOf(searchQuery) < 0) continue;
-        addAchievementCard(list, item);
-        shown++;
-      }
-      if(shown === 0){
-        var empty = new Table(steamCardBackground(false));
-        empty.margin(18);
-        empty.add("[lightgray]" + bundleText("sa.empty-search", "No matching achievements.") + "[]").center();
-        list.add(empty).growX().pad(8).row();
-      }
-    }
 
     function rebuild(){
       try{
         dialog.cont.clearChildren();
-        dialog.cont.margin(10);
-        dialog.cont.defaults().pad(4);
+        list.clearChildren();
 
         var unlocked = countUnlocked();
         var total = ACHIEVEMENTS.length;
-        var percent = Math.round(unlocked * 100 / total);
+        var percent = Math.floor(unlocked * 100 / Math.max(1, total));
 
-        var header = new Table(steamGradient());
-        header.margin(16);
-        header.add("[white]" + bundleText("sa.header", "MINDUSTRY  /  ACHIEVEMENTS") + "[]").left().growX();
-        header.add("[white]" + unlocked + " / " + total + "[]").right();
-        header.row();
-        header.add("[lightgray]" + percent + "% " + bundleText("sa.unlocked", "unlocked") + "[]").left().growX();
-        var medalName = percent >= 100 ? bundleText("sa.medal-platinum", "PLATINUM") : percent >= 75 ? bundleText("sa.medal-gold", "GOLD") : percent >= 50 ? bundleText("sa.medal-silver", "SILVER") : percent >= 25 ? bundleText("sa.medal-bronze", "BRONZE") : "—";
-        var medalColor = percent >= 100 ? "dce5ee" : percent >= 75 ? "ffd45e" : percent >= 50 ? "c7d0da" : percent >= 25 ? "c9874b" : "82909e";
-        header.add("[#" + medalColor + "]" + medalName + "[]").right();
-        header.row();
-        header.add("[white]" + bundleText("sa.subtitle", "ACHIEVEMENT COLLECTION") + "[]").left().colspan(2);
-        dialog.cont.add(header).growX().padBottom(6).row();
-
-        var track = new Table(steamCardBackground(false));
-        track.margin(2);
-        var trackWidth = Math.max(120, Core.graphics.getWidth() - 100);
-        var fillWidth = Math.max(2, trackWidth * percent / 100);
-        var fill = new Table(steamGradient());
-        fill.add("").height(9).growX();
-        track.add(fill).width(fillWidth).height(11).left();
-        track.add().growX();
-        dialog.cont.add(track).growX().height(13).padLeft(8).padRight(8).row();
-
-        // Search is kept separate from the result list, so typing never loses focus.
-        var searchBar = new Table(steamCardBackground(false));
-        searchBar.margin(5);
-        searchBar.image(Icon.zoom).size(22).color(Color.valueOf("8fa6ba")).padLeft(7).padRight(5);
-        var searchField = searchBar.field(searchQuery, steamSearchFieldStyle(), function(value){
-          searchQuery = String(value).toLowerCase().trim();
-          renderList();
-        }).growX().height(42).padRight(8).get();
-        searchField.setMessageText(bundleText("sa.search-label", "Search achievements..."));
-        dialog.cont.add(searchBar).growX().padTop(7).row();
+        dialog.cont.add("[white]" + bundleText("sa.header", "MINDUSTRY / ACHIEVEMENTS") + "[]").left().row();
+        dialog.cont.add(unlocked + " / " + total + "  (" + percent + "%)").left().padBottom(6).row();
 
         var filters = new Table();
-        filters.defaults().height(42).pad(3);
-        filters.button(bundleText("sa.filter-all", "ALL"), steamFilterStyle(activeFilter === "all"), function(){
+        filters.defaults().pad(3).height(40);
+        filters.button(bundleText("sa.filter-all", "ALL"), function(){
           activeFilter = "all";
           rebuild();
         }).growX();
-        filters.button(bundleText("sa.filter-unlocked", "UNLOCKED"), steamFilterStyle(activeFilter === "unlocked"), function(){
+        filters.button(bundleText("sa.filter-unlocked", "UNLOCKED"), function(){
           activeFilter = "unlocked";
           rebuild();
         }).growX();
-        filters.button(bundleText("sa.filter-locked", "LOCKED"), steamFilterStyle(activeFilter === "locked"), function(){
+        filters.button(bundleText("sa.filter-locked", "LOCKED"), function(){
           activeFilter = "locked";
           rebuild();
         }).growX();
-        dialog.cont.add(filters).growX().padTop(5).padBottom(5).row();
+        dialog.cont.add(filters).growX().row();
 
-        renderList();
-        // Explicitly reset the achievement pane to its top after rebuilding.
-        // This prevents the first unlocked achievement from appearing halfway
-        // down when the dialog/pane is rebuilt on mobile.
-        var achievementPane = dialog.cont.pane(function(p){
-          p.add(list).growX().top();
-        }).grow().scrollX(false).get();
-        dialog.cont.row();
-        achievementPane.layout();
-        achievementPane.setScrollY(0);
+        var ordered = orderedAchievements();
+        var shown = 0;
+        for(var i = 0; i < ordered.length; i++){
+          var item = ordered[i];
+          var isUnlocked = !!progress[item[0]];
+          if(activeFilter === "unlocked" && !isUnlocked) continue;
+          if(activeFilter === "locked" && isUnlocked) continue;
+
+          var row = new Table();
+          var title = achievementName(item);
+          var description = achievementDescription(item);
+          var status = isUnlocked ?
+            "[accent]" + bundleText("sa.status-unlocked", "UNLOCKED") + "[]" :
+            "[gray]" + bundleText("sa.status-locked", "LOCKED") + "[]";
+          row.add((isUnlocked ? "[white]" : "[lightgray]") + title + "[]").left().growX().row();
+          row.add("[gray]" + description + "[]").left().growX().wrap().row();
+          row.add(status + (isUnlocked ? "  [lightgray]" + achievementDate(item[0]) + "[]" : "")).left().padTop(2);
+          var counter = achievementProgressText(item[0]);
+          if(counter != null) row.add("  [lightgray]" + counter + "[]").left();
+          list.add(row).growX().pad(7).row();
+          list.image().color(Pal.gray).height(1).growX().row();
+          shown++;
+        }
+        if(shown === 0){
+          list.add(bundleText("sa.empty", "No achievements in this view.")).left().pad(12).row();
+        }
+
+        dialog.cont.pane(list).grow().row();
       }catch(error){
+        print("[Steam Achievements] Simple achievements UI failed: " + error);
         try{ dialog.hide(); }catch(ignored){}
-        // Defer the report until the current dialog rebuild has fully returned.
-        // Otherwise the achievements dialog can be shown afterward and cover it.
-        Core.app.post(function(){
-          showCopyableError("Achievements window UI failed while rebuilding", error);
-        });
-        return false;
+        try{ Vars.ui.showInfo("Achievements could not be displayed: " + String(error)); }catch(ignored2){}
       }
-      return true;
     }
 
     dialog.setFillParent(true);
-    if(!rebuild()) return;
+    rebuild();
     dialog.buttons.defaults().size(180, 46).pad(4);
-    dialog.buttons.button(bundleText("sa.preview", bundleText("sa.toast", "Achievement unlocked")), Icon.play, function(){
-      // Close the modal first: otherwise it covers the toast in the menu.
-      // This is only a visual preview and never changes achievement progress.
+    dialog.buttons.button(bundleText("sa.preview", "Achievement unlocked"), function(){
       dialog.hide();
       Core.app.post(function(){
         showAchievementToast(findAchievement("scrapper"), true);
       });
     });
-    dialog.buttons.button(bundleText("sa.close", "CLOSE"), steamFilterStyle(false), function(){ dialog.hide(); });
+    dialog.buttons.button(bundleText("sa.close", "CLOSE"), function(){ dialog.hide(); });
     dialog.closeOnBack();
     dialog.show();
   }catch(error){
-    // Wait until any partially-created dialog has unwound before showing the report.
-    Core.app.post(function(){
-      showCopyableError("Could not open achievements window", error);
-    });
+    print("[Steam Achievements] Could not open achievements window: " + error);
+    try{ if(dialog != null) dialog.hide(); }catch(ignored){}
+    try{ Vars.ui.showInfo("Achievements could not be opened: " + String(error)); }catch(ignored2){}
   }
 }
 
