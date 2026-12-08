@@ -259,6 +259,9 @@ function achievementProgressText(id){
   else if(id === "designer"){ current = stats.schematics || 0; target = 500; }
   else if(id === "mapper"){ current = stats.maps || 0; target = 10; }
   else if(id === "endless-shipments"){ current = stats.itemsLaunched || 0; target = 100000; }
+  else if(id === "roboticist"){ current = stats.unitTypesBuilt || 0; target = 30; }
+  else if(id === "conqueror"){ current = stats.attackWins || 0; target = 10; }
+  else if(id === "champion"){ current = stats.pvpWins || 0; target = 10; }
   if(current == null || target == null) return null;
   return formatAchievementNumber(Math.min(current, target)) + " / " + formatAchievementNumber(target);
 }
@@ -741,10 +744,11 @@ function openAchievements(){
 
     function addAchievementCard(parent, item){
       var isUnlocked = !!progress[item[0]];
-      var hidden = !!item[3] && !isUnlocked;
-      var title = hidden ? bundleText("sa.hidden", "Hidden achievement") : achievementName(item);
-      var description = hidden ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : achievementDescription(item);
-      var rate = hidden ? null : achievementRarity(item[0]);
+      // All conditions stay visible, including those for secret achievements.
+      var hidden = false;
+      var title = achievementName(item);
+      var description = achievementDescription(item);
+      var rate = achievementRarity(item[0]);
       var tier = rarityTier(rate);
       // Steam marks achievements below 10% global unlock rate as rare.
       // Keep the animated halo only for that rare group, not common awards.
@@ -812,8 +816,7 @@ function openAchievements(){
         var isUnlocked = !!progress[item[0]];
         if(activeFilter === "unlocked" && !isUnlocked) continue;
         if(activeFilter === "locked" && isUnlocked) continue;
-        var hidden = !!item[3] && !isUnlocked;
-        var searchable = (hidden ? bundleText("sa.hidden", "Hidden achievement") + " " + bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : achievementName(item) + " " + achievementDescription(item)).toLowerCase();
+        var searchable = (achievementName(item) + " " + achievementDescription(item)).toLowerCase();
         if(searchQuery.length > 0 && searchable.indexOf(searchQuery) < 0) continue;
         addAchievementCard(list, item);
         shown++;
@@ -1088,6 +1091,23 @@ function installEventHooks(){
     }catch(error){ print("[Steam Achievements] Block destroy handler: " + error); }
   }, "BlockDestroyEvent");
 
+  // Track distinct built unit types for the collection achievement.
+  safeEvent(typeof UnitCreateEvent !== "undefined" ? UnitCreateEvent : null, function(event){
+    try{
+      if(event == null || event.unit == null || Vars.state == null ||
+        event.unit.team != Vars.state.rules.defaultTeam) return;
+      progress.__stats = progress.__stats || {};
+      progress.__stats.unitTypes = progress.__stats.unitTypes || {};
+      var typeName = String(event.unit.type.name);
+      if(!progress.__stats.unitTypes[typeName]){
+        progress.__stats.unitTypes[typeName] = true;
+        progress.__stats.unitTypesBuilt = Object.keys(progress.__stats.unitTypes).length;
+        saveProgress();
+      }
+      if(progress.__stats.unitTypesBuilt >= 30) unlock("roboticist");
+    }catch(error){ print("[Steam Achievements] Unit type tracker: " + error); }
+  }, "UnitCreateEventTypes");
+
   safeEvent(typeof UnitCreateEvent !== "undefined" ? UnitCreateEvent : null, function(event){
     try{
       if(event != null && event.unit != null && Vars.state != null &&
@@ -1145,27 +1165,63 @@ function installEventHooks(){
     unlock("contamination");
   }, "GeneratorPressureExplodeEvent");
 
-  safeEvent(typeof SectorLaunchLoadoutEvent !== "undefined" ? SectorLaunchLoadoutEvent : null, function(){
-    unlock("loadout");
+  safeEvent(typeof SectorLaunchLoadoutEvent !== "undefined" ? SectorLaunchLoadoutEvent : null, function(event){
+    try{
+      if(event != null && event.sector != null && event.loadout != null &&
+        event.sector.planet != null &&
+        String(event.sector.planet.name).toLowerCase().indexOf("serpulo") >= 0){
+        unlock("loadout");
+      }
+    }catch(error){ print("[Steam Achievements] Loadout handler: " + error); }
   }, "SectorLaunchLoadoutEvent");
 
-  safeEvent(typeof SectorLaunchEvent !== "undefined" ? SectorLaunchEvent : null, function(){
+  safeEvent(typeof SectorLaunchEvent !== "undefined" ? SectorLaunchEvent : null, function(event){
     try{
-      if(Vars.state != null && Vars.state.rules != null &&
-        Vars.state.rules.sector != null &&
-        Vars.state.rules.sector.planet != null &&
-        String(Vars.state.rules.sector.planet.name).toLowerCase().indexOf("serpulo") >= 0){
-        var items = Vars.state.rules.sector.info != null ? Vars.state.rules.sector.info.items : null;
+      // v146 carries the destination sector on the event itself.
+      if(event != null && event.sector != null && event.sector.planet != null &&
+        String(event.sector.planet.name).toLowerCase().indexOf("serpulo") >= 0){
+        var items = event.sector.info != null ? event.sector.info.items : null;
         if(items != null && items.total() >= 10000) unlock("head-start");
       }
     }catch(error){ print("[Steam Achievements] Launch loadout check: " + error); }
   }, "SectorLaunchEvent");
 
-  safeEvent(typeof PlayerJoin !== "undefined" ? PlayerJoin : null, function(event){
+  // Additional v146 event-backed achievements.
+  safeEvent(typeof BuildingCommandEvent !== "undefined" ? BuildingCommandEvent : null, function(event){
     try{
-      if(Vars.net != null && Vars.net.client()) unlock("full-experience");
-    }catch(error){}
-  }, "PlayerJoin");
+      if(event != null && event.building != null &&
+        String(event.building.block.name).toLowerCase().indexOf("turret") >= 0){
+        unlock("direct-control");
+      }
+    }catch(error){ print("[Steam Achievements] Turret command handler: " + error); }
+  }, "BuildingCommandEvent");
+
+  safeEvent(typeof GameOverEvent !== "undefined" ? GameOverEvent : null, function(event){
+    try{
+      if(event == null || Vars.state == null || Vars.state.rules == null ||
+        Vars.player == null || event.winner != Vars.player.team()) return;
+      progress.__stats = progress.__stats || {};
+      if(Vars.state.rules.attackMode){
+        progress.__stats.attackWins = (progress.__stats.attackWins || 0) + 1;
+        if(progress.__stats.attackWins >= 10) unlock("conqueror");
+      }else if(Vars.state.rules.pvp){
+        progress.__stats.pvpWins = (progress.__stats.pvpWins || 0) + 1;
+        if(progress.__stats.pvpWins >= 10) unlock("champion");
+      }
+      saveProgress();
+    }catch(error){ print("[Steam Achievements] Match win handler: " + error); }
+  }, "GameOverEvent");
+
+  safeEvent(typeof UnitDestroyEvent !== "undefined" ? UnitDestroyEvent : null, function(event){
+    try{
+      if(event != null && event.unit != null && event.unit.type != null && event.unit.type.boss){
+        unlock("slayer");
+      }
+    }catch(error){ print("[Steam Achievements] Boss defeat handler: " + error); }
+  }, "UnitBossDestroyEvent");
+
+  // "Community server" is more specific than merely joining any multiplayer
+  // match; do not award it for every PlayerJoin event.
 }
 
 loadProgress();
