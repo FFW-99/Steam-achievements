@@ -256,30 +256,28 @@ function showAchievementToast(item){
     overlay.setFillParent(true);
     overlay.touchable = Packages.arc.scene.event.Touchable.disabled;
 
-    // Steam-style desktop achievement popup: dark slate panel, blue title bar,
-    // achievement artwork, title and description. This is a local Mindustry UI,
-    // not Steam's native overlay (the mod has no Steam API connection).
+    // Compact Steam-like achievement notification: square icon on the left,
+    // notification label and achievement name on the right. This is rendered
+    // by Mindustry; it is not the native Steam overlay.
     var panel = new Table(steamCardBackground(false));
-    panel.margin(8);
+    panel.margin(7);
     panel.defaults().pad(3);
 
-    var header = new Table(steamGradient());
-    header.margin(7);
-    header.add("[white]" + bundleText("sa.toast", "Achievement unlocked") + "[]").left().growX();
-    header.add("[lightgray]MINDUSTRY[]").right();
-    panel.add(header).growX().row();
-
     var body = new Table();
-    body.image(achievementSprite(item[0])).size(58).pad(6).left();
+    body.image(achievementSprite(item[0])).size(54).pad(5).left();
     var details = new Table();
     details.left();
-    details.add("[white]" + achievementName(item) + "[]").left().growX().wrap().row();
-    details.add("[lightgray]" + achievementDescription(item) + "[]").left().growX().wrap().padTop(3).row();
+    details.add("[lightgray]" + bundleText("sa.toast", "Achievement unlocked") + "[]")
+      .left().growX().wrap().row();
+    details.add("[white]" + achievementName(item) + "[]")
+      .left().growX().wrap().padTop(2).row();
     body.add(details).growX().left();
     panel.add(body).growX().row();
 
     overlay.bottom().right();
-    overlay.add(panel).width(Math.min(420, Math.max(260, Core.graphics.getWidth() - 36))).pad(18).bottom().right();
+    overlay.add(panel)
+      .width(Math.min(350, Math.max(230, Core.graphics.getWidth() - 28)))
+      .pad(14).bottom().right();
     overlay.color.a = 0;
     overlay.actions(Packages.arc.scene.actions.Actions.sequence(
       Packages.arc.scene.actions.Actions.fadeIn(0.2),
@@ -766,7 +764,7 @@ function openAchievements(){
     dialog.setFillParent(true);
     rebuild();
     dialog.buttons.defaults().size(180, 46).pad(4);
-    dialog.buttons.button(bundleText("sa.toast", "Achievement unlocked"), Icon.play, function(){
+    dialog.buttons.button(bundleText("sa.preview", bundleText("sa.toast", "Achievement unlocked")), Icon.play, function(){
       // Preview only: does not touch saved progress or unlock any achievement.
       showAchievementToast(findAchievement("scrapper"));
     });
