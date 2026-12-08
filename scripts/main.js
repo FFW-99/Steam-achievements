@@ -279,8 +279,7 @@ function showAchievementToast(item, preview){
     var inGame = Vars.state != null && !Vars.state.isMenu() && Vars.ui != null && Vars.ui.hudGroup != null;
     var maxWidth = 350;
     container.add(panel).growX();
-    overlay.add(container);
-    overlay.top().left();
+    overlay.addChild(container);
 
     // Use Mindustry's scaled UI units and the actual placement-fragment layout.
     // The palette's info panel grows when a block is selected or hovered, so
@@ -341,7 +340,7 @@ function showAchievementToast(item, preview){
     overlay.update(updateToastPosition);
 
     var height = container.getPrefHeight();
-    container.translation.y = -height;
+    container.setTranslation(0, -height);
     container.color.a = 0;
     if(!preview) Sounds.message.play();
     container.actions(Packages.arc.scene.actions.Actions.sequence(
