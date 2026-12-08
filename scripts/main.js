@@ -283,7 +283,7 @@ function showAchievementToast(item, preview){
     overlay.add(container).width(Math.min(350, Math.max(230, Core.graphics.getWidth() - 28)))
       .padBottom(14).bottom().center();
 
-    var inGame = Vars.state != null && Vars.state.isGame() && Vars.ui != null && Vars.ui.hudGroup != null;
+    var inGame = Vars.state != null && !Vars.state.isMenu() && Vars.ui != null && Vars.ui.hudGroup != null;
     if(inGame){
       // Insert immediately before the placement fragment, so the block palette
       // is drawn above this notification when their screen areas overlap.
