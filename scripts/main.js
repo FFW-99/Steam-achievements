@@ -275,29 +275,61 @@ function showAchievementToast(item, preview){
     body.add(details).growX().left();
     panel.add(body).growX().row();
 
-    // Anchor to the screen edges and scale the gameplay lift with screen height.
-    // This avoids a fixed offset behaving badly on phones, tablets and desktops.
     var container = new Table();
-    container.add(panel);
-    container.pack();
     var inGame = Vars.state != null && !Vars.state.isMenu() && Vars.ui != null && Vars.ui.hudGroup != null;
-    var screenWidth = Math.max(1, Core.graphics.getWidth());
-    var screenHeight = Math.max(1, Core.graphics.getHeight());
-    var toastWidth = Math.max(120, Math.min(350, screenWidth - 36));
-    var rightMargin = Math.max(12, Math.min(22, screenWidth * 0.025));
-    var bottomMargin = inGame
-      ? Math.max(140, Math.min(260, screenHeight * 0.20))
-      : Math.max(14, Math.min(22, screenHeight * 0.025));
-    overlay.bottom().right();
-    // Main-menu toast is flush against the exact bottom-right screen corner.
-    // Gameplay keeps safe margins and is lifted above the build palette.
-    overlay.add(container).width(toastWidth)
-      .padRight(inGame ? rightMargin : 0)
-      .padBottom(inGame ? bottomMargin : 0).bottom().right();
+    var maxWidth = 350;
+    container.add(panel).growX();
+    overlay.add(container);
+    overlay.top().left();
+
+    // Use Mindustry's scaled UI units and the actual placement-fragment layout.
+    // The palette's info panel grows when a block is selected or hovered, so
+    // its top edge is read every frame instead of guessing a fixed pixel offset.
+    var placementFrame = null;
+    if(inGame){
+      try{
+        var fragment = Vars.ui.hudfrag.blockfrag;
+        var field = fragment.getClass().getDeclaredField("topTable");
+        field.setAccessible(true);
+        var topTable = field.get(fragment);
+        if(topTable != null) placementFrame = topTable.getParent();
+      }catch(anchorError){
+        print("[Steam Achievements] Could not access placement layout anchor: " + anchorError);
+      }
+    }
+
+    function updateToastPosition(){
+      try{
+        var width = Math.max(1, overlay.getWidth());
+        var toastWidth = Math.min(maxWidth, width);
+        container.setWidth(toastWidth);
+        container.layout();
+        var toastHeight = container.getPrefHeight();
+        container.setHeight(toastHeight);
+
+        var x = Math.max(0, width - toastWidth);
+        var y = 0;
+        if(inGame && placementFrame != null){
+          placementFrame.validate();
+          var point = new Packages.arc.math.geom.Vec2(0, placementFrame.getHeight());
+          placementFrame.localToStageCoordinates(point);
+          overlay.stageToLocalCoordinates(point);
+          // Keep a small, UI-scaled clearance above the complete build palette.
+          y = Math.max(0, point.y + Packages.arc.util.Scl.scl(6));
+        }else if(inGame){
+          // Safe fallback if a game build changes the internal fragment layout.
+          // This is in scaled UI units, not a screen-height percentage.
+          y = Packages.arc.util.Scl.scl(250);
+        }
+        container.setPosition(x, y);
+      }catch(positionError){
+        print("[Steam Achievements] Toast positioning failed: " + positionError);
+      }
+    }
 
     if(inGame){
       // Insert immediately before the placement fragment, so the block palette
-      // is drawn above this notification when their screen areas overlap.
+      // is drawn above this notification if their screen areas ever overlap.
       var children = Vars.ui.hudGroup.getChildren();
       var index = Math.max(0, children.size - 1);
       Vars.ui.hudGroup.addChildAt(index, overlay);
@@ -305,10 +337,13 @@ function showAchievementToast(item, preview){
       Core.scene.add(overlay);
     }
 
-    container.setTranslation(0, -container.getPrefHeight());
+    updateToastPosition();
+    overlay.update(updateToastPosition);
+
+    var height = container.getPrefHeight();
+    container.translation.y = -height;
     container.color.a = 0;
     if(!preview) Sounds.message.play();
-    var height = container.getPrefHeight();
     container.actions(Packages.arc.scene.actions.Actions.sequence(
       Packages.arc.scene.actions.Actions.parallel(
         Packages.arc.scene.actions.Actions.translateBy(0, height, 0.65, Packages.arc.math.Interp.fade),
@@ -333,7 +368,6 @@ function showAchievementToast(item, preview){
     }
   }
 }
-
 function unlock(id){
   var item = findAchievement(id);
   if(item == null || progress[id]) return false;
