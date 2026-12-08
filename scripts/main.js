@@ -167,7 +167,20 @@ var STORE_KEY = "steam-achievements.progress.v1";
 var ERROR_STORE_KEY = "steam-achievements.last-error.v1";
 var progress = {};
 
+function isRouterLanguage(){
+  try{
+    var locale = Core.bundle.getLocale();
+    if(locale == null) return false;
+    var language = String(locale.getLanguage()).toLowerCase();
+    var localeName = String(locale.toString()).toLowerCase();
+    return language === "router" || localeName === "router";
+  }catch(error){
+    return false;
+  }
+}
+
 function bundleText(key, fallback){
+  if(isRouterLanguage()) return "Router";
   try{
     var value = Core.bundle.get(key);
     if(value == null || String(value) === key) return fallback;
@@ -199,9 +212,11 @@ function saveProgress(){
 }
 
 function achievementName(item){
+  if(isRouterLanguage()) return "Router";
   return bundleText("sa.achievement." + item[0] + ".name", item[1]);
 }
 function achievementDescription(item){
+  if(isRouterLanguage()) return "Router";
   return bundleText("sa.achievement." + item[0] + ".description", item[2]);
 }
 
@@ -522,8 +537,8 @@ function openAchievements(){
     function addAchievementCard(parent, item){
       var isUnlocked = !!progress[item[0]];
       var hidden = !!item[3] && !isUnlocked;
-      var title = hidden ? bundleText("sa.hidden", "Hidden achievement") : item[1];
-      var description = hidden ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : item[2];
+      var title = hidden ? bundleText("sa.hidden", "Hidden achievement") : achievementName(item);
+      var description = hidden ? bundleText("sa.hidden-desc", "Details will be revealed once unlocked.") : achievementDescription(item);
       var rate = hidden ? null : achievementRarity(item[0]);
       var tier = rarityTier(rate);
       // Steam marks achievements below 10% global unlock rate as rare.
