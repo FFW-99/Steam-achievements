@@ -1162,8 +1162,11 @@ function installNativeAchievementConditions(){
       if(tile == null) return;
       var block = tile.block();
       if(block == Blocks.router) unlock("ultimate-form");
-      if(String(block.name).indexOf("turret") >= 0 || block.category == Category.turret){
-        unlock("direct-control");
+      try{
+        var turretClass = Packages.mindustry.world.blocks.defense.turrets.Turret;
+        if(tile.build != null && turretClass.class.isInstance(tile.build)) unlock("direct-control");
+      }catch(turretCheckError){
+        if(String(block.name).indexOf("turret") >= 0) unlock("direct-control");
       }
     }catch(error){ print("[Steam Achievements] Unit control conditions: " + error); }
   }, "UnitControlEvent");
