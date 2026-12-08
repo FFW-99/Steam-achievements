@@ -794,8 +794,15 @@ function rarityLabel(value){
 
 // ===== Steam-style achievements window =====
 // Only flat colour fills and game sprites: no generated textures, no per-frame updates.
+// Crash guard: each crash while opening raises the mode and drops one feature.
+// 0 = everything, 1 = no icons, 2 = also no colour fills,
+// 3 = also no tabs/search/test button, 4 = plain list.
+var SA_MODE_KEY = "steam-achievements.ui-mode.v4";
+var SA_PENDING_KEY = "steam-achievements.ui-pending.v4";
+var saMode = 0;
+
 function saFill(hex){
-  return Tex.whiteui.tint(Color.valueOf(hex));
+  return saMode >= 2 ? Styles.none : Tex.whiteui.tint(Color.valueOf(hex));
 }
 
 function saIcon(id){
@@ -812,6 +819,7 @@ function saBar(parent, fraction, width, height){
   var bar = new Table(saFill("0e141b"));
   var done = Math.max(0, Math.min(1, fraction)) * width;
   bar.left();
+  if(saMode >= 2) return;
   if(done >= 1) bar.image(Tex.whiteui).color(Color.valueOf("1a9fff")).width(done).height(height);
   bar.add().width(width - done).height(height);
   parent.add(bar).left().padTop(4).row();
@@ -839,7 +847,7 @@ function saCard(list, item, width){
   // Rare achievements get a gold frame around the icon.
   var frame = new Table(saFill(rare ? "e5b143" : "3d4450"));
   var inner = new Table(saFill("171d25"));
-  inner.image(saIcon(id)).size(48).color(done ? Color.white : Color.valueOf("5a6270"));
+  if(saMode < 1) inner.image(saIcon(id)).size(48).color(done ? Color.white : Color.valueOf("5a6270"));
   frame.add(inner).size(56).pad(2);
   card.add(frame).size(60).top().padRight(10);
 
@@ -885,7 +893,26 @@ function saRenderList(list, filter, query, width){
 
 function openAchievements(){
   try{
-    var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
+    saMode = Number(String(Core.settings.getString(SA_MODE_KEY, "0"))) || 0;
+    if(String(Core.settings.getString(SA_PENDING_KEY, "0")) === "1") saMode = Math.min(4, saMode + 1);
+    Core.settings.put(SA_MODE_KEY, String(saMode));
+    Core.settings.put(SA_PENDING_KEY, "1");
+    Core.settings.forceSave();
+
+    var dialog = new BaseDialog(bundleText("sa.menu", "Achievements") + "  [gray](" + saMode + ")[]");
+    // Cleared only if the game survives a few seconds with the window open.
+    Timer.schedule(run(function(){
+      Core.settings.put(SA_PENDING_KEY, "0");
+      Core.settings.forceSave();
+    }), 3);
+    if(saMode >= 4){
+      var plain = new Table();
+      buildAchievementRows(plain, "all");
+      dialog.cont.pane(function(p){ p.add(plain).growX().top(); }).grow().scrollX(false);
+      dialog.addCloseButton();
+      dialog.show();
+      return;
+    }
     var width = Math.max(260, Math.min(Core.graphics.getWidth() / Scl.scl(1) - 40, 700));
     var filter = "all";
     var query = "";
@@ -898,7 +925,7 @@ function openAchievements(){
     var header = new Table(saFill("171a21"));
     header.left();
     header.margin(10);
-    header.image(Blocks.coreNucleus.uiIcon).size(64).padRight(12);
+    if(saMode < 1) header.image(Blocks.coreNucleus.uiIcon).size(64).padRight(12);
     var title = new Table();
     title.left();
     title.add("[#ffffff]Mindustry[]").left().row();
@@ -917,18 +944,22 @@ function openAchievements(){
       }).group(group).checked(key === filter).size(width / 3, 42);
     }
     var group = new ButtonGroup();
+    if(saMode < 3){
     addTab("all", bundleText("sa.filter-all", "ALL"));
     addTab("unlocked", bundleText("sa.filter-unlocked", "UNLOCKED"));
     addTab("locked", bundleText("sa.filter-locked", "LOCKED"));
     page.add(tabs).width(width).row();
+    }
 
     var search = new Table();
+    if(saMode < 3){
     search.image(Icon.zoom).size(28).padRight(6);
     search.field("", function(value){
       query = String(value).toLowerCase().trim();
       saRenderList(list, filter, query, width);
     }).width(width - 40);
     page.add(search).width(width).padTop(4).padBottom(8).row();
+    }
 
     saRenderList(list, filter, query, width);
     page.add(list).width(width).top().row();
@@ -937,7 +968,7 @@ function openAchievements(){
       p.add(page).top();
     }).grow().scrollX(false);
     dialog.addCloseButton();
-    dialog.buttons.button(bundleText("sa.test-toast", "Test notification"), Icon.play, function(){
+    if(saMode < 3) dialog.buttons.button(bundleText("sa.test-toast", "Test notification"), Icon.play, function(){
       dialog.hide();
       Core.app.post(function(){ showAchievementToast(findAchievement("scrapper"), true); });
     }).size(210, 64);
