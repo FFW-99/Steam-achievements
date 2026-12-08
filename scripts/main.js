@@ -1404,12 +1404,19 @@ function installNativeAchievementConditions(){
       try{
         if(!campaign() || Vars.player == null || Core.graphics.getFrameId() % 20 != 0) return;
         var team = Vars.player.team();
+        var changed = false;
         var active = Groups.unit.count(function(unit){ return unit.team == team; });
-        stats().maxActiveUnits = Math.max(stats().maxActiveUnits || 0, active);
+        if(active > (stats().maxActiveUnits || 0)){
+          stats().maxActiveUnits = active;
+          changed = true;
+        }
         if(stats().maxActiveUnits >= 100) unlock("swarm");
 
         var polyCount = Groups.unit.count(function(unit){ return unit.type == UnitTypes.poly && unit.team == team; });
-        stats().maxPolyUnits = Math.max(stats().maxPolyUnits || 0, polyCount);
+        if(polyCount > (stats().maxPolyUnits || 0)){
+          stats().maxPolyUnits = polyCount;
+          changed = true;
+        }
         if(polyCount >= 10) unlock("flock");
 
         var eludes = Vars.state.rules.defaultTeam.data().getUnits(UnitTypes.elude);
@@ -1441,14 +1448,20 @@ function installNativeAchievementConditions(){
           if(graph == null || graph.all.size <= 1 || !graph.hasPowerBalanceSamples()) return;
           if(graph.all.first().team != team) return;
           var balance = graph.getPowerBalance() * 60;
-          stats().minPowerBalance = Math.min(stats().minPowerBalance == null ? 0 : stats().minPowerBalance, balance);
-          stats().maxPowerBalance = Math.max(stats().maxPowerBalance || 0, balance);
+          var oldMin = stats().minPowerBalance == null ? 0 : stats().minPowerBalance;
+          var oldMax = stats().maxPowerBalance || 0;
+          if(balance < oldMin){ stats().minPowerBalance = balance; changed = true; }
+          if(balance > oldMax){ stats().maxPowerBalance = balance; changed = true; }
           var stored = graph.getBatteryStored();
-          stats().maxBatteryStored = Math.max(stats().maxBatteryStored || 0, stored);
+          if(stored > (stats().maxBatteryStored || 0)){
+            stats().maxBatteryStored = stored;
+            changed = true;
+          }
           if(balance < -10000) unlock("blackout");
           if(balance > 100000) unlock("power-surge");
           if(stored > 1000000) unlock("high-capacity");
         });
+        if(changed) saveProgress();
 
         if(isRouterLanguage()) unlock("hidden-87");
         try{
