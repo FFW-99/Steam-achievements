@@ -1452,9 +1452,24 @@ function installNativeAchievementConditions(){
           var routerGlyph = String(Blocks.router.emoji());
           if(String(Core.bundle.get("ok")) === routerGlyph + routerGlyph) unlock("hidden-87");
         }catch(routerCheckError){}
+        try{
+          if(Vars.platform.getWorkshopContent(Packages.mindustry.maps.Map.class).size > 0) unlock("browser");
+        }catch(workshopError){}
       }catch(error){ print("[Steam Achievements] Live condition scan: " + error); }
     });
   }catch(updateError){ print("[Steam Achievements] Could not register live condition scan: " + updateError); }
+
+  // The game checks the initial launch loadout after the new world is ready.
+  try{
+    Events.run(Trigger.newGame, function(){
+      Core.app.post(function(){
+        try{
+          if(campaign() && Vars.player != null && Vars.player.core() != null &&
+            Vars.player.core().items.total() >= 10000) unlock("head-start");
+        }catch(error){}
+      });
+    });
+  }catch(newGameError){}
 
   // Starting with a configured core loadout is evaluated after the world loads.
   try{
@@ -1525,7 +1540,7 @@ function installEventHooks(){
   safeEvent(typeof UnitDestroyEvent !== "undefined" ? UnitDestroyEvent : null, function(event){
     try{
       if(event != null && event.unit != null && Vars.state != null &&
-        event.unit.team != Vars.state.rules.defaultTeam){
+        Vars.state.isCampaign() && Vars.player != null && event.unit.team != Vars.player.team()){
         progress.__stats = progress.__stats || {};
         progress.__stats.enemyUnits = (progress.__stats.enemyUnits || 0) + 1;
         saveProgress();
@@ -1537,8 +1552,9 @@ function installEventHooks(){
 
   safeEvent(typeof BlockBuildEndEvent !== "undefined" ? BlockBuildEndEvent : null, function(event){
     try{
-      if(event != null && !event.breaking && Vars.state != null &&
-        event.team == Vars.state.rules.defaultTeam){
+      if(event != null && !event.breaking && Vars.state != null && Vars.state.isCampaign() &&
+        event.unit != null && event.unit.isLocal() && Vars.player != null &&
+        event.team == Vars.player.team()){
         progress.__stats = progress.__stats || {};
         progress.__stats.blocksBuilt = (progress.__stats.blocksBuilt || 0) + 1;
         saveProgress();
@@ -1556,7 +1572,8 @@ function installEventHooks(){
   safeEvent(typeof BlockDestroyEvent !== "undefined" ? BlockDestroyEvent : null, function(event){
     try{
       if(event != null && event.tile != null && event.tile.block != null &&
-        Vars.state != null && event.tile.team() != Vars.state.rules.defaultTeam){
+        Vars.state != null && Vars.state.isCampaign() && Vars.player != null &&
+        event.tile.team() != Vars.player.team()){
         progress.__stats = progress.__stats || {};
         progress.__stats.enemyBlocks = (progress.__stats.enemyBlocks || 0) + 1;
         saveProgress();
@@ -1584,8 +1601,8 @@ function installEventHooks(){
 
   safeEvent(typeof UnitCreateEvent !== "undefined" ? UnitCreateEvent : null, function(event){
     try{
-      if(event != null && event.unit != null && Vars.state != null &&
-        event.unit.team == Vars.state.rules.defaultTeam){
+      if(event != null && event.unit != null && Vars.state != null && Vars.state.isCampaign() &&
+        Vars.player != null && event.unit.team == Vars.player.team()){
         progress.__stats = progress.__stats || {};
         progress.__stats.unitsBuilt = (progress.__stats.unitsBuilt || 0) + 1;
         saveProgress();
@@ -1615,7 +1632,7 @@ function installEventHooks(){
 
   safeEvent(typeof LaunchItemEvent !== "undefined" ? LaunchItemEvent : null, function(event){
     try{
-      if(event != null && event.stack != null){
+      if(event != null && event.stack != null && Vars.state != null && Vars.state.isCampaign()){
         progress.__stats = progress.__stats || {};
         progress.__stats.itemsLaunched = (progress.__stats.itemsLaunched || 0) + Math.max(0, Number(event.stack.amount) || 0);
         saveProgress();
