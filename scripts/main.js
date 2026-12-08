@@ -997,6 +997,449 @@ function safeEvent(eventType, handler, name){
 
 var activeAchievementToasts = [];
 
+
+function installNativeAchievementConditions(){
+  function campaign(){
+    return Vars.state != null && Vars.state.isCampaign();
+  }
+  function stats(){
+    progress.__stats = progress.__stats || {};
+    return progress.__stats;
+  }
+  function addStat(key, amount){
+    var st = stats();
+    st[key] = (st[key] || 0) + (amount == null ? 1 : Math.max(0, Number(amount) || 0));
+    saveProgress();
+    return st[key];
+  }
+  function contentSeq(seq){
+    var result = [];
+    if(seq == null) return result;
+    for(var i = 0; i < seq.size; i++) result.push(seq.get(i));
+    return result;
+  }
+  function teamIsPlayer(team){
+    try{ return Vars.player != null && team == Vars.player.team(); }catch(error){ return false; }
+  }
+  function builtBlockSet(){
+    var st = stats();
+    st.blockTypes = st.blockTypes || {};
+    return st.blockTypes;
+  }
+  function builtUnitSet(){
+    var st = stats();
+    st.unitTypes = st.unitTypes || {};
+    return st.unitTypes;
+  }
+  function blockListForPlanet(planet, transportOnly){
+    var out = [];
+    try{
+      var blocks = Vars.content.blocks();
+      for(var i = 0; i < blocks.size; i++){
+        var block = blocks.get(i);
+        if(block == null || !block.isVanilla() || !block.isVisibleOn(planet) ||
+          block.buildVisibility != BuildVisibility.shown) continue;
+        if(transportOnly){
+          if(block.category == Category.distribution) out.push(block);
+        }else if(block.synthetic() && String(block.name).indexOf("core-") !== 0){
+          out.push(block);
+        }
+      }
+    }catch(error){ print("[Steam Achievements] Block catalogue scan: " + error); }
+    return out;
+  }
+  function allBlocksBuilt(planet){
+    var required = blockListForPlanet(planet, false);
+    var known = builtBlockSet();
+    for(var i = 0; i < required.length; i++){
+      if(!known[ String(required[i].name) ]) return false;
+    }
+    return required.length > 0;
+  }
+  function allTransportBuiltOnMap(planet){
+    var required = blockListForPlanet(planet, true);
+    if(required.length === 0) return false;
+    var data = Vars.state.rules.defaultTeam.data();
+    for(var i = 0; i < required.length; i++){
+      if(data.getCount(required[i]) <= 0) return false;
+    }
+    return true;
+  }
+  function checkResearch(){
+    try{
+      if(Blocks.router.unlocked()) unlock("grave-mistake");
+      if(Blocks.microProcessor.unlocked()) unlock("manual");
+      if(!TechTree.all.contains(function(node){ return node.content.locked(); })) unlock("researcher");
+    }catch(error){ print("[Steam Achievements] Research completion scan: " + error); }
+  }
+
+  // Initial conditions that may already be true when the mod is loaded.
+  try{
+    if(isRouterLanguage()) unlock("hidden-87");
+    if(Vars.mods != null && Vars.mods.list().size > 0) unlock("modified");
+    checkResearch();
+    if(Items.titanium.unlocked()) unlock("material-i");
+    if(Items.thorium.unlocked()) unlock("material-ii");
+    if(!Planets.serpulo.sectors.contains(function(sec){ return !sec.isCaptured(); })) unlock("global-domination");
+    if(SectorPresets.origin.sector.isCaptured()) unlock("erekir-completion");
+    if(SectorPresets.planetaryTerminal.sector.isCaptured()) unlock("serpulo-completion");
+  }catch(initialError){ print("[Steam Achievements] Initial condition scan: " + initialError); }
+
+  safeEvent(typeof UnlockEvent !== "undefined" ? UnlockEvent : null, function(event){
+    try{
+      if(event != null && event.content == Items.titanium) unlock("material-i");
+      if(event != null && event.content == Items.thorium) unlock("material-ii");
+      checkResearch();
+    }catch(error){ print("[Steam Achievements] Unlock event: " + error); }
+  }, "UnlockEvent");
+  safeEvent(typeof ResearchEvent !== "undefined" ? ResearchEvent : null, checkResearch, "ResearchCheckEvent");
+
+  safeEvent(typeof UnitDestroyEvent !== "undefined" ? UnitDestroyEvent : null, function(event){
+    try{
+      if(campaign() && event != null && event.unit != null &&
+        !teamIsPlayer(event.unit.team) && event.unit.isBoss()){
+        unlock("slayer");
+      }
+    }catch(error){ print("[Steam Achievements] Boss condition: " + error); }
+  }, "BossDestroyEvent");
+
+  safeEvent(typeof UnitBulletDestroyEvent !== "undefined" ? UnitBulletDestroyEvent : null, function(event){
+    try{
+      if(!campaign() || event == null || event.unit == null || event.bullet == null ||
+        Vars.player == null || event.bullet.team != Vars.player.team()) return;
+      var owner = event.bullet.owner;
+      if(owner != null){
+        var ownerName = "";
+        try{ ownerName = String(owner.block.name); }catch(ignore){}
+        if(ownerName.indexOf("wall") >= 0) unlock("deflection");
+        if(event.unit.type == UnitTypes.eclipse && ownerName === "duo") unlock("against-all-odds");
+        if(ownerName.indexOf("mass-driver") >= 0) unlock("lethal-payload");
+      }
+    }catch(error){ print("[Steam Achievements] Bullet kill conditions: " + error); }
+  }, "UnitBulletDestroyEventNative");
+
+  safeEvent(typeof BuildingBulletDestroyEvent !== "undefined" ? BuildingBulletDestroyEvent : null, function(event){
+    try{
+      if(campaign() && event != null && event.build != null && event.bullet != null &&
+        event.build.block == Blocks.scatter && event.build.team == Vars.state.rules.waveTeam &&
+        event.bullet.owner != null && event.bullet.owner.type == UnitTypes.flare &&
+        teamIsPlayer(event.bullet.owner.team)){
+        unlock("vengeance");
+      }
+    }catch(error){ print("[Steam Achievements] Scatter kill condition: " + error); }
+  }, "BuildingBulletDestroyEvent");
+
+  safeEvent(typeof UnitControlEvent !== "undefined" ? UnitControlEvent : null, function(event){
+    try{
+      if(event == null || event.unit == null) return;
+      var tile = null;
+      try{ tile = event.unit.tile(); }catch(ignore){}
+      if(tile == null) return;
+      var block = tile.block();
+      if(block == Blocks.router) unlock("ultimate-form");
+      if(String(block.name).indexOf("turret") >= 0 || block.category == Category.turret){
+        unlock("direct-control");
+      }
+    }catch(error){ print("[Steam Achievements] Unit control conditions: " + error); }
+  }, "UnitControlEvent");
+
+  safeEvent(typeof PickupEvent !== "undefined" ? PickupEvent : null, function(event){
+    try{
+      if(campaign() && event != null && event.carrier != null && event.carrier.isPlayer() &&
+        event.unit != null){
+        var t5 = [UnitTypes.omura, UnitTypes.reign, UnitTypes.toxopid, UnitTypes.eclipse, UnitTypes.oct, UnitTypes.corvus];
+        for(var i = 0; i < t5.length; i++) if(event.unit.type == t5[i]) unlock("airlift");
+      }
+    }catch(error){ print("[Steam Achievements] T5 pickup condition: " + error); }
+  }, "PickupEvent");
+
+  safeEvent(typeof PayloadDropEvent !== "undefined" ? PayloadDropEvent : null, function(event){
+    try{
+      if(campaign() && event != null && event.unit != null && event.carrier != null &&
+        teamIsPlayer(event.carrier.team) &&
+        Vars.state.rules.waveTeam.cores().contains(function(core){
+          return core.within(event.unit, Vars.state.rules.enemyCoreBuildRadius);
+        })){
+        unlock("behind-enemy-lines");
+      }
+    }catch(error){ print("[Steam Achievements] Core-zone drop condition: " + error); }
+  }, "PayloadDropEvent");
+
+  safeEvent(typeof UnitDrownEvent !== "undefined" ? UnitDrownEvent : null, function(event){
+    try{ if(campaign() && event != null && event.unit != null && event.unit.isPlayer()) unlock("naval-units"); }
+    catch(error){}
+  }, "PlayerDrownEvent");
+
+  safeEvent(typeof UnitCreateEvent !== "undefined" ? UnitCreateEvent : null, function(event){
+    try{
+      if(!campaign() || event == null || event.unit == null || !teamIsPlayer(event.unit.team)) return;
+      var t5 = [UnitTypes.omura, UnitTypes.reign, UnitTypes.toxopid, UnitTypes.eclipse, UnitTypes.oct, UnitTypes.corvus];
+      for(var i = 0; i < t5.length; i++) if(event.unit.type == t5[i]) unlock("escalation");
+      var types = builtUnitSet();
+      if(!types[String(event.unit.type.name)]){
+        types[String(event.unit.type.name)] = true;
+        var built = 0;
+        var units = Vars.content.units();
+        for(var j = 0; j < units.size; j++){
+          var type = units.get(j);
+          if(!type.isHidden() && types[String(type.name)]) built++;
+        }
+        stats().unitTypesBuilt = built;
+        saveProgress();
+        if(built >= 30) unlock("roboticist");
+      }
+    }catch(error){ print("[Steam Achievements] Unit creation conditions: " + error); }
+  }, "UnitCreateEventNative");
+
+  safeEvent(typeof BlockBuildEndEvent !== "undefined" ? BlockBuildEndEvent : null, function(event){
+    try{
+      if(event == null || event.tile == null || !campaign()) return;
+      var tile = event.tile;
+      var block = tile.block();
+      if(!event.breaking && event.unit != null && event.unit.isLocal()){
+        var known = builtBlockSet();
+        if(!known[String(block.name)]){
+          known[String(block.name)] = true;
+          saveProgress();
+        }
+        if(tile.build != null && block == Blocks.router &&
+          tile.build.proximity().contains(function(other){ return other.block == Blocks.router; })){
+          unlock("heresy");
+        }
+        if(tile.build != null && block.category == Category.distribution &&
+          allTransportBuiltOnMap(Vars.state.rules.sector.planet)){
+          unlock("distribution");
+        }
+        if(tile.build != null && block == Blocks.groundFactory) unlock("it-begins");
+        if(block == Blocks.coreNucleus && Vars.state.rules.sector == SectorPresets.groundZero.sector){
+          unlock("behind-enemy-lines");
+        }
+        if(tile.build != null && (String(block.name) == "mend-projector" || String(block.name) == "regen-projector")) unlock("mending");
+        if(String(block.name) == "overdrive-projector") unlock("overdrive");
+        if(String(block.name) == "water-extractor"){
+          var linked = tile.getLinkedTiles(new Seq());
+          if(linked.contains(function(other){ return other.floor().liquidDrop == Liquids.water; })){
+            unlock("inefficiency");
+          }
+        }
+        if(allBlocksBuilt(Planets.serpulo)) unlock("serpulo-mastery");
+        if(allBlocksBuilt(Planets.erekir)) unlock("erekir-mastery");
+        if(known["meltdown"] && known["spectre"] && known["foreshadow"]) unlock("invulnerable");
+
+        // Detect a closed four-conveyor loop, matching the game's own check.
+        if(String(block.name).indexOf("conveyor") >= 0){
+          try{
+            var visited = {};
+            var current = tile;
+            var closed = true;
+            for(var step = 0; step < 4; step++){
+              visited[String(current.pos())] = true;
+              if(current.build == null){ closed = false; break; }
+              var next = current.nearby(current.build.rotation);
+              if(next == null || String(next.block().name).indexOf("conveyor") < 0){ closed = false; break; }
+              current = next;
+            }
+            if(closed && current == tile && Object.keys(visited).length == 4) unlock("spiral");
+          }catch(loopError){}
+        }
+      }else if(event.breaking && event.unit != null && event.unit.isLocal()){
+        try{
+          if(block.breakSound == Sounds.rockBreak){
+            var total = addStat("boulders", 1);
+            if(total >= 100) unlock("cleanup");
+            if(total >= 10000) unlock("global-sweep");
+          }
+        }catch(boulderError){}
+      }
+    }catch(error){ print("[Steam Achievements] Build conditions: " + error); }
+  }, "BlockBuildEndEventNative");
+
+  safeEvent(typeof SectorCaptureEvent !== "undefined" ? SectorCaptureEvent : null, function(event){
+    try{
+      if(event == null || event.sector == null) return;
+      var sector = event.sector;
+      if((sector.isBeingPlayed() || (Vars.net != null && Vars.net.client()))){
+        if(Vars.state.wave <= 5 && Vars.state.rules.attackMode) unlock("blitz");
+        if(Vars.state.stats.buildingsDestroyed == 0) unlock("hidden-87");
+      }
+      if(Vars.state.rules.attackMode){
+        var attackWins = addStat("attackWins", 1);
+        if(attackWins >= 10) unlock("conqueror");
+      }
+      if(!sector.isBeingPlayed() && (Vars.net == null || !Vars.net.client())) unlock("hidden-87");
+      if(sector.planet == Planets.serpulo &&
+        !sector.planet.sectors.contains(function(sec){ return !sec.hasBase(); })){
+        unlock("global-domination");
+      }
+      if(sector.planet == Planets.erekir && sector.preset != null && sector.preset.isLastSector){
+        unlock("erekir-completion");
+      }
+      if(sector.planet == Planets.serpulo && sector.preset != null && sector.preset.isLastSector){
+        unlock("serpulo-completion");
+      }
+      if(sector.planet == Planets.serpulo){
+        var controlled = sector.planet.sectors.count(function(sec){ return sec.hasBase(); });
+        stats().sectorsControlled = controlled;
+        saveProgress();
+        if(controlled >= 10) unlock("small-empire");
+      }
+    }catch(error){ print("[Steam Achievements] Sector capture conditions: " + error); }
+  }, "SectorCaptureEventNative");
+
+  safeEvent(typeof WinEvent !== "undefined" ? WinEvent : null, function(){
+    try{
+      if(Vars.state != null && Vars.state.rules != null && Vars.state.rules.pvp){
+        var wins = addStat("pvpWins", 1);
+        if(wins >= 10) unlock("champion");
+      }
+    }catch(error){ print("[Steam Achievements] PvP win condition: " + error); }
+  }, "WinEvent");
+
+  safeEvent(typeof WaveEvent !== "undefined" ? WaveEvent : null, function(){
+    try{
+      if(!campaign()) return;
+      if(Vars.state.wave >= 10 && (Vars.state.stats.buildingsBuilt || 0) == 0) unlock("lone-guardian");
+      if(Vars.state.wave >= 100) unlock("tenacious");
+    }catch(error){}
+  }, "WaveAchievements");
+
+  safeEvent(typeof SectorLaunchEvent !== "undefined" ? SectorLaunchEvent : null, function(event){
+    try{
+      if(campaign()){
+        var launches = addStat("launches", 1);
+        if(launches >= 30) unlock("core-rain");
+      }
+    }catch(error){}
+  }, "SectorLaunchCounter");
+
+  safeEvent(typeof LaunchItemEvent !== "undefined" ? LaunchItemEvent : null, function(){
+    if(campaign()) unlock("liftoff");
+  }, "LaunchItemAchievement");
+
+  safeEvent(typeof PlayerJoin !== "undefined" ? PlayerJoin : null, function(){
+    try{
+      if(Vars.net != null && Vars.net.server()){
+        var players = Groups.player.size();
+        if(players >= 10) unlock("crowd");
+      }
+    }catch(error){}
+  }, "HostPlayerCount");
+
+  safeEvent(typeof ClientPreConnectEvent !== "undefined" ? ClientPreConnectEvent : null, function(event){
+    try{
+      if(event != null && event.host != null){
+        var address = String(event.host.address);
+        if(address.indexOf("steam:") !== 0 && address.indexOf("192.") !== 0) unlock("full-experience");
+      }
+    }catch(error){}
+  }, "CommunityServerConnect");
+
+  safeEvent(typeof ClientChatEvent !== "undefined" ? ClientChatEvent : null, function(event){
+    try{
+      if(event != null && event.message != null &&
+        String(event.message).indexOf(String(Iconc.alphaaaa)) >= 0){
+        unlock("unfortunately");
+      }
+    }catch(error){}
+  }, "ClientChatEvent");
+
+  safeEvent(typeof TurnEvent !== "undefined" ? TurnEvent : null, function(){
+    try{
+      if(!campaign()) return;
+      var production = 0, totalItems = 0;
+      var planets = Vars.content.planets();
+      for(var p = 0; p < planets.size; p++){
+        var sectors = planets.get(p).sectors;
+        for(var si = 0; si < sectors.size; si++){
+          var sector = sectors.get(si);
+          if(!sector.hasBase()) continue;
+          try{
+            var values = sector.info.production.values().iterator();
+            while(values.hasNext()){
+              var exportStat = values.next();
+              if(exportStat.mean > 0) production += exportStat.mean * 60;
+            }
+          }catch(ignoreProduction){}
+          try{ totalItems += sector.items().total; }catch(ignoreItems){}
+        }
+      }
+      stats().maxProduction = Math.max(stats().maxProduction || 0, Math.round(production));
+      stats().totalCampaignItems = Math.max(stats().totalCampaignItems || 0, Math.floor(totalItems));
+      saveProgress();
+      if(stats().maxProduction >= 5000) unlock("production-i");
+      if(stats().maxProduction >= 50000) unlock("production-ii");
+      if(stats().totalCampaignItems >= 10000000) unlock("stockpile");
+    }catch(error){ print("[Steam Achievements] Campaign production scan: " + error); }
+  }, "TurnEventCampaignStats");
+
+  // Periodic checks for achievements based on the live world state.
+  try{
+    Events.run(Trigger.update, function(){
+      try{
+        if(!campaign() || Vars.player == null || Core.graphics.getFrameId() % 20 != 0) return;
+        var team = Vars.player.team();
+        var active = Groups.unit.count(function(unit){ return unit.team == team; });
+        stats().maxActiveUnits = Math.max(stats().maxActiveUnits || 0, active);
+        if(stats().maxActiveUnits >= 100) unlock("swarm");
+
+        if(Groups.unit.count(function(unit){ return unit.type == UnitTypes.poly && unit.team == team; }) >= 10){
+          unlock("flock");
+        }
+
+        var eludes = Vars.state.rules.defaultTeam.data().getUnits(UnitTypes.elude);
+        if(eludes != null){
+          for(var ei = 0; ei < eludes.size; ei++){
+            if(eludes.get(ei).floorOn().isLiquid){ unlock("hovercraft"); break; }
+          }
+        }
+
+        var controlledUnit = Vars.player.unit();
+        if(controlledUnit != null && controlledUnit.type.canBoost && controlledUnit.elevation >= 0.25){
+          unlock("airborne");
+        }
+
+        for(var ci = 0; ci < team.cores().size; ci++){
+          var core = team.cores().get(ci);
+          var allFull = true;
+          var items = Vars.content.items();
+          for(var ii = 0; ii < items.size; ii++){
+            var item = items.get(ii);
+            if(Vars.state.rules.hiddenBuildItems.contains(item)) continue;
+            if(core.items.get(item) < core.block.itemCapacity){ allFull = false; break; }
+          }
+          if(allFull){ unlock("collector"); break; }
+        }
+
+        Groups.powerGraph.each(function(entity){
+          var graph = entity.graph();
+          if(graph == null || graph.all.size <= 1 || !graph.hasPowerBalanceSamples()) return;
+          if(graph.all.first().team != team) return;
+          var balance = graph.getPowerBalance() * 60;
+          if(balance < -10000) unlock("blackout");
+          if(balance > 100000) unlock("power-surge");
+          if(graph.getBatteryStored() > 1000000) unlock("high-capacity");
+        });
+
+        if(isRouterLanguage()) unlock("hidden-87");
+      }catch(error){ print("[Steam Achievements] Live condition scan: " + error); }
+    });
+  }catch(updateError){ print("[Steam Achievements] Could not register live condition scan: " + updateError); }
+
+  // Starting with a configured core loadout is evaluated after the world loads.
+  try{
+    Events.run(Trigger.newGame, function(){
+      Core.app.post(function(){
+        try{
+          if(campaign() && Vars.player != null && Vars.player.core() != null &&
+            Vars.player.core().items.total() >= 10000){
+            unlock("head-start");
+          }
+        }catch(error){}
+      });
+    });
+  }catch(newGameError){}
+}
+
 function installEventHooks(){
   // Every hook is isolated: one unsupported event cannot stop the others.
   safeEvent(typeof ResearchEvent !== "undefined" ? ResearchEvent : null, function(event){
@@ -1222,6 +1665,7 @@ function installEventHooks(){
 
   // "Community server" is more specific than merely joining any multiplayer
   // match; do not award it for every PlayerJoin event.
+  installNativeAchievementConditions();
 }
 
 loadProgress();
