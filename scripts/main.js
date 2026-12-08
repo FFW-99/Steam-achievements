@@ -279,13 +279,40 @@ function showAchievementToast(item){
       .width(Math.min(350, Math.max(230, Core.graphics.getWidth() - 28)))
       .pad(14).bottom().right();
     overlay.color.a = 0;
-    overlay.actions(Packages.arc.scene.actions.Actions.sequence(
-      Packages.arc.scene.actions.Actions.fadeIn(0.2),
-      Packages.arc.scene.actions.Actions.delay(4.8),
-      Packages.arc.scene.actions.Actions.fadeOut(0.4, Packages.arc.math.Interp.fade),
-      Packages.arc.scene.actions.Actions.remove()
+    var actions = Packages.arc.scene.actions.Actions;
+    // Enter from below and leave downward, like a desktop achievement toast.
+    panel.actions(actions.sequence(
+      actions.moveBy(0, -72, 0),
+      actions.moveBy(0, 72, 0.32, Packages.arc.math.Interp.pow3Out),
+      actions.delay(4.8),
+      actions.moveBy(0, -72, 0.28, Packages.arc.math.Interp.pow3In)
     ));
-    Core.scene.add(overlay);
+    overlay.actions(actions.sequence(
+      actions.fadeIn(0.25),
+      actions.delay(4.85),
+      actions.fadeOut(0.3, Packages.arc.math.Interp.fade),
+      actions.remove()
+    ));
+
+    // In a running world, put the toast in the HUD behind its final child:
+    // Mindustry builds the block-selection panel last in HudFragment.
+    // This keeps the notification visible around the panel without covering it.
+    var inGame = false;
+    try{
+      inGame = Vars.state != null && !Vars.state.isMenu() &&
+        Vars.ui != null && Vars.ui.hudGroup != null;
+    }catch(stateError){}
+    if(inGame){
+      var hud = Vars.ui.hudGroup;
+      var children = hud.getChildren();
+      if(children != null && children.size > 0){
+        hud.addChildBefore(children.peek(), overlay);
+      }else{
+        hud.addChild(overlay);
+      }
+    }else{
+      Core.scene.add(overlay);
+    }
     return true;
   }catch(error){
     print("[Steam Achievements] Achievement popup failed: " + error);
