@@ -249,6 +249,10 @@ function findAchievement(id){
   return null;
 }
 
+// Cached reference to the actual build-palette frame. Keeping this reference
+// avoids mistaking an already-visible toast for the palette on subsequent unlocks.
+var achievementPlacementFrame = null;
+
 function showAchievementToast(item, preview){
   if(item == null) return false;
   try{
@@ -288,16 +292,21 @@ function showAchievementToast(item, preview){
     var placementFrame = null;
     if(inGame){
       try{
-        var hudChildren = Vars.ui.hudGroup.getChildren();
-        var placementWrapper = hudChildren.get(hudChildren.size - 1);
-        if(placementWrapper != null && placementWrapper.getChildren().size > 0){
-          placementFrame = placementWrapper.getChildren().get(0);
+        if(achievementPlacementFrame == null || achievementPlacementFrame.getParent() == null){
+          var hudChildren = Vars.ui.hudGroup.getChildren();
+          // PlacementFragment is built last in Mindustry v146's HudFragment.
+          var placementWrapper = hudChildren.get(hudChildren.size - 1);
+          if(placementWrapper != null && placementWrapper.getChildren().size > 0){
+            achievementPlacementFrame = placementWrapper.getChildren().get(0);
+          }
         }
+        placementFrame = achievementPlacementFrame;
         if(placementFrame == null){
           throw new Error("Placement palette frame was not found");
         }
       }catch(anchorError){
         print("[Steam Achievements] Could not locate placement palette: " + anchorError);
+        throw anchorError;
       }
     }
 
