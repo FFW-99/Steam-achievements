@@ -702,25 +702,49 @@ var saOptions = {fill:false, glow:false, icons:false};
 var SA_PORTION = 8;
 var saLimit = SA_PORTION;
 
+// The log is a text file in the game data folder: steam-achievements-trace.txt.
+// Each line is appended and flushed at once, so it survives a crash.
+// Format: seconds since the window was opened | Java heap MB | native heap MB | what is about to happen.
+var saT0 = 0;
+
+function saTraceFile(){
+  return Vars.dataDirectory.child("steam-achievements-trace.txt");
+}
+
+function saLog(message){
+  try{
+    var seconds = ((Date.now() - saT0) / 1000).toFixed(2);
+    var java = Math.round(Core.app.getJavaHeap() / 1048576);
+    var native = Math.round(Core.app.getNativeHeap() / 1048576);
+    saTraceFile().writeString(seconds + " | " + java + "MB | " + native + "MB | " + message + "\n", true);
+  }catch(ignored){}
+}
+
 function saStep(name){
-  var trace = String(Core.settings.getString(SA_TRACE_KEY, ""));
-  Core.settings.put(SA_TRACE_KEY, trace + name + "\n");
-  Core.settings.forceSave();
-  writeDiagnosticLog("step: " + name, null);
+  saLog("STEP " + name);
+}
+
+function saReadTrace(){
+  try{
+    var file = saTraceFile();
+    return file.exists() ? String(file.readString()) : "";
+  }catch(ignored){ return ""; }
 }
 
 function saClearTrace(){
-  Core.settings.put(SA_TRACE_KEY, "");
-  Core.settings.forceSave();
+  try{ saTraceFile().writeString("", false); }catch(ignored){}
 }
 
 function saShowReport(trace){
   var report = "ОТЧЁТ О ВЫЛЕТЕ\n";
   try{ report += "Игра: " + Version.buildString() + "\n"; }catch(ignored){}
   try{ report += "Телефон: " + (Vars.mobile ? "да" : "нет") + ", экран " + Core.graphics.getWidth() + "x" + Core.graphics.getHeight() + "\n"; }catch(ignored){}
-  report += "Шаги (последний уронил игру):\n" + trace;
+  report += "Файл: " + saTraceFile().absolutePath() + "\n";
+  report += "Строки: время | память Java | память native | действие. Последняя строка = то, что уронило игру.\n";
+  var lines = trace.split("\n");
+  report += lines.slice(Math.max(0, lines.length - 45)).join("\n");
   var dialog = new BaseDialog("LOG");
-  dialog.cont.add(report).width(320).wrap().left();
+  dialog.cont.pane(function(p){ p.add(report).width(560).wrap().left(); }).grow();
   dialog.addCloseButton();
   dialog.buttons.button(saText("Скопировать", "Скопіювати", "Copy"), Icon.copy, function(){
     Core.app.setClipboardText(report);
@@ -730,13 +754,17 @@ function saShowReport(trace){
 
 function openAchievements(){
   try{
-    var trace = String(Core.settings.getString(SA_TRACE_KEY, ""));
+    var trace = saReadTrace();
     if(trace.length > 0 && trace.indexOf("ЗАКРЫТО") < 0){
       saClearTrace();
       saShowReport(trace);
       return;
     }
     saClearTrace();
+    saT0 = Date.now();
+    saLog("OPEN pressed, game " + Version.buildString() + ", screen " + Core.graphics.getWidth() + "x" + Core.graphics.getHeight() + ", mobile " + Vars.mobile);
+    // Heartbeat: shows how long the game kept running after the last action.
+    Timer.schedule(run(function(){ saLog("tick"); }), 0.25, 0.25, 80);
     openAchievementsSteam();
   }catch(error){
     writeDiagnosticLog("Opening achievements window failed", error);
@@ -844,22 +872,30 @@ function openAchievementsSteam(){
   saOptions.icons = false;
   saLimit = SA_PORTION;
   saStep("1 пустое окно");
+  saLog("new BaseDialog");
   var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
+  saLog("BaseDialog created; reading screen width");
   var width = Math.max(260, Math.min(Core.graphics.getWidth() / Scl.scl(1) - 40, 760));
   var filter = "all";
   var query = "";
   var total = ACHIEVEMENTS.length;
   var unlocked = countUnlocked();
+  saLog("creating tables");
   var page = new Table();
   var header = new Table();
   var title = new Table();
   var list = new Table();
+  saLog("tables created; adding scroll pane");
   dialog.cont.pane(function(p){
     p.add(page).top();
   }).grow().scrollX(false);
+  saLog("pane added; adding close button");
   dialog.addCloseButton();
+  saLog("close button added; setting hidden-callback");
   dialog.hidden(run(function(){ saStep("ЗАКРЫТО"); }));
+  saLog("calling dialog.show()");
   dialog.show();
+  saLog("dialog.show() returned");
 
   var steps = [
     ["2 шапка и кубок", function(){
@@ -939,6 +975,7 @@ function openAchievementsSteam(){
       // The step number stays on screen, so it can be read right before a crash.
       dialog.title.setText(steps[index][0]);
       steps[index][1]();
+      saLog("done " + steps[index][0]);
     }catch(error){
       saClearTrace();
       writeDiagnosticLog(steps[index][0], error);
@@ -1733,7 +1770,7 @@ safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, funct
     installEventHooks();
     Timer.schedule(run(function(){
       try{
-        var trace = String(Core.settings.getString(SA_TRACE_KEY, ""));
+        var trace = saReadTrace();
         if(trace.length > 0 && trace.indexOf("ЗАКРЫТО") < 0){
           saClearTrace();
           saShowReport(trace);
