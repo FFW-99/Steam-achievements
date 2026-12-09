@@ -332,11 +332,12 @@ function saText(ru, uk, en){
   return lang === "ru" ? ru : lang === "uk" ? uk : en;
 }
 
-// Steam-like popup: slides up, stays, fades out. Works both in the menu and in game.
+// Steam-like popup: slides up, stays, fades out. Rare ones get a pulsing gold frame.
 function showAchievementToast(item, preview){
   if(item == null) return false;
   try{
-    var rate = achievementRarity(item[0]);
+    var id = item[0];
+    var rate = achievementRarity(id);
     var rare = rate != null && rate <= 10;
     var inGame = Vars.state != null && !Vars.state.isMenu();
 
@@ -346,26 +347,47 @@ function showAchievementToast(item, preview){
     overlay.bottom();
     if(!inGame) overlay.right();
 
-    var panel = new Table(Styles.black6);
-    panel.margin(10);
-    panel.image(saIcon(item[0])).size(52).padRight(12);
-    var caption = rare ? "[#ffd45e]" + saText("Редкое достижение получено!", "Рідкісне досягнення отримано!", "Rare achievement unlocked!") + "[]"
-      : "[#66c0f4]" + saText("Достижение получено!", "Досягнення отримано!", "Achievement unlocked!") + "[]";
-    var text = caption + "\n[white]" + achievementName(item) + "[]";
-    if(rate != null) text += "\n[gray]" + rate.toFixed(1) + "% " + bundleText("sa.players-earned", "of players") + "[]";
-    panel.add(text).width(230).wrap().left();
+    var content = new Table(saFill("1b2838"));
+    content.left();
+    content.margin(8);
+    content.image(saIcon(id)).size(56).top().padRight(10);
 
-    var slot = activeAchievementToasts.length % 4;
+    var texts = new Table();
+    texts.left();
+    var caption = rare
+      ? "[#ffd45e]" + saText("Редкое достижение получено", "Рідкісне досягнення отримано", "Rare achievement unlocked") + "[]"
+      : "[#66c0f4]" + saText("Достижение получено", "Досягнення отримано", "Achievement unlocked") + "[]";
+    var captionCell = texts.add(caption).left();
+    captionCell.get().setFontScale(0.8);
+    captionCell.row();
+    texts.add("[white]" + achievementName(item) + "[]").left().width(230).wrap().row();
+    var descCell = texts.add("[#8f98a0]" + achievementDescription(item) + "[]").left().width(230).wrap();
+    descCell.get().setFontScale(0.85);
+    descCell.row();
+    if(rate != null){
+      var rateCell = texts.add((rare ? "[#ffd45e]" : "[#8fb9d6]") + rate.toFixed(1) + "% " +
+        bundleText("sa.players-earned", "of players") + "[]").left();
+      rateCell.get().setFontScale(0.8);
+      rateCell.row();
+    }
+    content.add(texts).left().top();
+
+    var framed = new Table();
+    framed.add(content).pad(3);
+    var box = new Table();
+    box.stack(saGlow(rare ? "ffd45e" : "2a475e", rare), framed);
+
+    var slot = activeAchievementToasts.length % 3;
     activeAchievementToasts.push(overlay);
-    overlay.add(panel).pad(8).padBottom(8 + slot * 100);
+    overlay.add(box).pad(10).padBottom(10 + slot * 110);
     Core.scene.add(overlay);
 
-    panel.color.a = 0;
-    panel.setTranslation(0, -80);
-    panel.actions(
+    box.color.a = 0;
+    box.setTranslation(0, -60);
+    box.actions(
       Actions.sequence(
-        Actions.parallel(Actions.fadeIn(0.5), Actions.translateBy(0, 80, 0.5)),
-        Actions.delay(3.5),
+        Actions.parallel(Actions.fadeIn(0.45), Actions.translateBy(0, 60, 0.45)),
+        Actions.delay(4),
         Actions.fadeOut(0.5),
         Actions.run(run(function(){
           overlay.remove();
@@ -378,6 +400,7 @@ function showAchievementToast(item, preview){
     return true;
   }catch(error){
     writeDiagnosticLog("Achievement popup failed", error);
+    saLog("ERROR popup: " + error);
     try{ Vars.ui.showInfoToast(achievementName(item), 4); }catch(ignored){}
     return false;
   }
@@ -706,7 +729,7 @@ function rarityLabel(value){
 var SA_TRACE_KEY = "steam-achievements.trace.v8";
 var saOptions = {fill:false, glow:false, icons:false, level:0};
 // Cards are shown in small portions: 87 at once is too heavy for a phone.
-var SA_PORTION = 20;
+var SA_PORTION = 30;
 var saLimit = SA_PORTION;
 
 // The log is a text file in the game data folder: steam-achievements-trace.txt.
@@ -831,76 +854,76 @@ function saDateTime(id){
   return achievementDate(id) + "  " + hours + ":" + minutes;
 }
 
-// Card is built in levels so a crash can be pinned to one detail:
-// 0 name only, 1 + description, 2 + icon frame, 3 + players %, 4 + progress bar, 5 + date.
+// Steam-style row: icon, name, description, progress; percent and date on the right (or below on narrow screens).
+// Rare achievements (10% or less of players) get a pulsing gold frame.
+function saGlow(color, pulse){
+  var glow = new Image(Tex.whiteui);
+  glow.setColor(Color.valueOf(color));
+  if(pulse){
+    try{
+      glow.actions(Actions.forever(Actions.sequence(Actions.alpha(0.35, 1.1), Actions.alpha(1, 1.1))));
+    }catch(error){ writeDiagnosticLog("Glow animation failed", error); }
+  }
+  return glow;
+}
+
 function saCard(list, item, width){
   var id = item[0];
-  var level = saOptions.level;
-  saLog("card " + id + " L" + level + " begin");
+  saLog("card " + id + " begin");
   var done = !!progress[id];
   var rate = achievementRarity(id);
   var rare = rate != null && rate <= 10;
-  var textWidth = width - 100;
+  var wide = width >= 560;
+  var rightWidth = wide ? 170 : 0;
+  var iconSize = 64;
+  var textWidth = Math.max(120, width - iconSize - 44 - rightWidth);
 
-  var card = new Table(saFill(done ? "2a3f55" : "23262e"));
-  card.left();
-  card.margin(8);
+  var row = new Table(saFill(done ? "223a52" : "1e2530"));
+  row.left();
+  row.margin(8);
 
-  if(level >= 2){
-    saLog("card " + id + " icon frame");
-    var tile = new Table(saFill("171d25"));
-    if(saOptions.icons) tile.image(saIcon(id)).size(44).color(done ? Color.white : Color.valueOf("6b7380"));
-    var holder = new Table();
-    holder.add(tile).size(52);
-    if(rare && saOptions.glow){
-      var glow = new Image(Tex.whiteui);
-      glow.setColor(Color.valueOf("ffd45e"));
-      glow.actions(Actions.forever(Actions.sequence(Actions.alpha(0.25, 0.9), Actions.alpha(1, 0.9))));
-      card.stack(glow, holder).size(60).top().padRight(12);
-    }else{
-      card.add(holder).size(60).top().padRight(12);
-    }
-  }
+  var tile = new Table(saFill("11161d"));
+  if(saOptions.icons) tile.image(saIcon(id)).size(52).color(done ? Color.white : Color.valueOf("5f6875"));
+  row.add(tile).size(iconSize).top().padRight(14);
 
   var info = new Table();
   info.left();
-  saLog("card " + id + " name");
-  var nameText = (done ? "[white]" : "[#c6d4df]") + achievementName(item) + "[]";
-  if(level >= 1) info.add(nameText).width(textWidth).wrap().left().row();
-  else info.add(nameText).left().row();
+  info.add((done ? "[white]" : "[#c6d4df]") + achievementName(item) + "[]").width(textWidth).wrap().left().row();
+  info.add("[#8f98a0]" + achievementDescription(item) + "[]").width(textWidth).wrap().left().padTop(2).row();
 
-  if(level >= 1){
-    saLog("card " + id + " description");
-    info.add("[#8f98a0]" + achievementDescription(item) + "[]").width(textWidth).wrap().left().row();
+  var counter = achievementProgressText(id);
+  if(!done && counter != null){
+    var parts = counter.split(" / ");
+    var current = Number(parts[0].split(",").join(""));
+    var target = Number(parts[1].split(",").join(""));
+    saBar(info, current / target, Math.min(textWidth, 300), 6);
+    info.add("[#8f98a0]" + counter + "[]").left().row();
   }
-  if(level >= 3 && rate != null){
-    saLog("card " + id + " players percent");
-    info.add((rare ? "[#ffd45e]" : "[#67707b]") + rate.toFixed(1) + "% " +
-      bundleText("sa.players-earned", "of players") + "[]").width(textWidth).wrap().left().padTop(2).row();
+
+  var rateText = rate == null ? "" : (rare ? "[#ffd45e]" : "[#8fb9d6]") + rate.toFixed(1) + "%[] [#67707b]" +
+    bundleText("sa.players-earned", "of players") + "[]";
+  var dateText = done ? "[#66c0f4]" + bundleText("sa.status-unlocked", "UNLOCKED") + "[]\n[#8f98a0]" + saDateTime(id) + "[]" : "";
+
+  if(wide){
+    row.add(info).width(textWidth).left().top().growX();
+    var right = new Table();
+    right.right();
+    if(rateText.length > 0) right.add(rateText).right().row();
+    if(dateText.length > 0) right.add(dateText).right().padTop(4).row();
+    row.add(right).width(rightWidth).right().top();
+  }else{
+    if(rateText.length > 0) info.add(rateText).left().padTop(3).row();
+    if(dateText.length > 0) info.add(dateText).left().padTop(3).row();
+    row.add(info).width(textWidth).left().top();
   }
-  if(level >= 4){
-    saLog("card " + id + " progress");
-    var counter = achievementProgressText(id);
-    saLog("card " + id + " progress text = " + counter);
-    if(!done && counter != null){
-      var parts = counter.split(" / ");
-      var current = Number(parts[0].split(",").join(""));
-      var target = Number(parts[1].split(",").join(""));
-      saLog("card " + id + " progress numbers " + current + " of " + target);
-      saBar(info, current / target, Math.min(textWidth, 260), 6);
-      saLog("card " + id + " progress counter label");
-      info.add("[#8f98a0]" + counter + "[]").left().row();
-    }
+
+  if(rare){
+    var framed = new Table();
+    framed.add(row).width(width - 6).pad(3);
+    list.stack(saGlow("ffd45e", true), framed).width(width).padBottom(5).row();
+  }else{
+    list.add(row).width(width).padBottom(5).row();
   }
-  if(level >= 5 && done){
-    saLog("card " + id + " date");
-    info.add("[#66c0f4]" + bundleText("sa.status-unlocked", "UNLOCKED") + "  " + saDateTime(id) + "[]")
-      .width(textWidth).wrap().left().padTop(2).row();
-  }
-  saLog("card " + id + " adding to list");
-  if(level >= 1) card.add(info).width(textWidth).left().top();
-  else card.add(info).left().top();
-  list.add(card).width(width).padBottom(4).row();
   saLog("card " + id + " end");
 }
 
@@ -930,147 +953,98 @@ function saRenderList(list, filter, query, width){
 }
 
 function openAchievementsSteam(){
-  saOptions.fill = false;
-  saOptions.glow = false;
-  saOptions.icons = false;
-  saOptions.level = 0;
+  saOptions.fill = true;
+  saOptions.glow = true;
+  saOptions.icons = true;
   saLimit = SA_PORTION;
-  saStep("1 пустое окно");
-  saLog("new BaseDialog");
+  saStep("окно: старт");
   var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
-  saLog("BaseDialog created; reading screen width");
-  var width = Math.max(260, Math.min(Core.graphics.getWidth() / Scl.scl(1) - 40, 760));
+  // Whole screen width, minus the dialog's own margins.
+  var width = Math.max(260, Core.graphics.getWidth() / Scl.scl(1) - 40);
   var filter = "all";
   var query = "";
   var total = ACHIEVEMENTS.length;
   var unlocked = countUnlocked();
-  saLog("creating tables");
-  var page = new Table();
-  var header = new Table();
-  var title = new Table();
   var list = new Table();
-  saLog("tables created; adding scroll pane");
-  dialog.cont.pane(function(p){
-    p.add(page).top();
-  }).grow().scrollX(false);
-  saLog("pane added; adding close button");
-  dialog.addCloseButton();
-  saLog("close button added; setting hidden-callback");
+  var page = new Table(saFill("1b2838"));
+  page.margin(8);
+
+  function part(name, fn){
+    saLog("part " + name);
+    try{ fn(); }catch(error){
+      writeDiagnosticLog("Window part failed: " + name, error);
+      saLog("ERROR in " + name + ": " + error);
+    }
+  }
+
+  part("header", function(){
+    var header = new Table(saFill("171a21"));
+    header.left();
+    header.margin(10);
+    header.image(achievementTrophyIcon()).size(64).padRight(14);
+    var title = new Table();
+    title.left();
+    title.add("[white]Mindustry[]").left().row();
+    title.add("[#c6d4df]" + unlocked + " / " + total + " (" + Math.floor(unlocked * 100 / total) + "%) " +
+      bundleText("sa.unlocked", "unlocked") + "[]").left().row();
+    saBar(title, unlocked / total, Math.max(120, width - 120), 8);
+    header.add(title).left().growX();
+    page.add(header).width(width - 16).padBottom(6).row();
+  });
+
+  part("tabs", function(){
+    var tabs = new Table();
+    var group = new ButtonGroup();
+    var keys = ["all", "unlocked", "locked"];
+    var names = [bundleText("sa.filter-all", "ALL"), bundleText("sa.filter-unlocked", "UNLOCKED"), bundleText("sa.filter-locked", "LOCKED")];
+    for(var i = 0; i < keys.length; i++){
+      (function(key, text){
+        tabs.button(text, Styles.flatTogglet, function(){
+          filter = key;
+          saLimit = SA_PORTION;
+          saRenderList(list, filter, query, width - 16);
+        }).group(group).checked(key === filter).size((width - 16) / 3, 44);
+      })(keys[i], names[i]);
+    }
+    page.add(tabs).width(width - 16).row();
+  });
+
+  part("search", function(){
+    var search = new Table();
+    search.image(Icon.zoom).size(28).padRight(6);
+    search.field("", function(value){
+      query = String(value).toLowerCase().trim();
+      saLimit = SA_PORTION;
+      saRenderList(list, filter, query, width - 16);
+    }).width(width - 70);
+    page.add(search).width(width - 16).padTop(4).padBottom(8).row();
+  });
+
+  part("list", function(){
+    page.add(list).width(width - 16).top().row();
+    saRenderList(list, filter, query, width - 16);
+  });
+
+  part("scroll pane", function(){
+    dialog.cont.pane(function(p){
+      p.add(page).width(width).top();
+    }).grow().scrollX(false);
+  });
+
+  part("buttons", function(){
+    dialog.addCloseButton();
+    dialog.buttons.button(saText("Пример (редкое)", "Приклад (рідкісне)", "Preview (rare)"), Icon.play, function(){
+      showAchievementToast(findAchievement("lethal-payload"), true);
+    }).size(230, 64);
+    dialog.buttons.button(saText("Пример (обычное)", "Приклад (звичайне)", "Preview (common)"), Icon.play, function(){
+      showAchievementToast(findAchievement("scrapper"), true);
+    }).size(230, 64);
+  });
+
   dialog.hidden(run(function(){ saStep("ЗАКРЫТО"); }));
   saLog("calling dialog.show()");
   dialog.show();
-  saLog("dialog.show() returned");
-
-  var steps = [
-    ["2 шапка и кубок", function(){
-      header.left();
-      header.margin(10);
-      header.image(achievementTrophyIcon()).size(64).padRight(12);
-      title.left();
-      title.add("[white]Mindustry[]").left().row();
-      title.add("[#c6d4df]" + unlocked + " / " + total + " (" + Math.floor(unlocked * 100 / total) + "%) " +
-        bundleText("sa.unlocked", "unlocked") + "[]").width(width - 110).wrap().left().row();
-      header.add(title).left();
-      page.add(header).width(width).padBottom(6).row();
-    }],
-    ["3 полоса прогресса", function(){
-      saBar(title, unlocked / total, width - 110, 8);
-    }],
-    ["4 вкладки", function(){
-      var tabs = new Table();
-      var group = new ButtonGroup();
-      var keys = ["all", "unlocked", "locked"];
-      var names = [bundleText("sa.filter-all", "ALL"), bundleText("sa.filter-unlocked", "UNLOCKED"), bundleText("sa.filter-locked", "LOCKED")];
-      for(var i = 0; i < keys.length; i++){
-        (function(key, text){
-          tabs.button(text, Styles.flatTogglet, function(){
-            filter = key;
-            saLimit = SA_PORTION;
-            saRenderList(list, filter, query, width);
-          }).group(group).checked(key === filter).size(width / 3, 44);
-        })(keys[i], names[i]);
-      }
-      page.add(tabs).width(width).row();
-    }],
-    ["5 поиск", function(){
-      var search = new Table();
-      search.image(Icon.zoom).size(28).padRight(6);
-      search.field("", function(value){
-        query = String(value).toLowerCase().trim();
-        saLimit = SA_PORTION;
-        saRenderList(list, filter, query, width);
-      }).width(width - 40);
-      page.add(search).width(width).padTop(4).padBottom(8).row();
-    }],
-    ["6 карточка: только название", function(){
-      page.add(list).width(width).top().row();
-      saOptions.level = 0;
-      saRenderList(list, filter, query, width);
-    }],
-    ["7 + описание", function(){
-      saOptions.level = 1;
-      saRenderList(list, filter, query, width);
-    }],
-    ["8 + рамка иконки", function(){
-      saOptions.level = 2;
-      saRenderList(list, filter, query, width);
-    }],
-    ["9 + проценты игроков", function(){
-      saOptions.level = 3;
-      saRenderList(list, filter, query, width);
-    }],
-    ["10 + полоски прогресса", function(){
-      saOptions.level = 4;
-      saRenderList(list, filter, query, width);
-    }],
-    ["11 + дата получения", function(){
-      saOptions.level = 5;
-      saRenderList(list, filter, query, width);
-    }],
-    ["12 иконки", function(){
-      saOptions.icons = true;
-      saRenderList(list, filter, query, width);
-    }],
-    ["13 синий цвет Steam", function(){
-      saOptions.fill = true;
-      page.setBackground(saFill("1b2838"));
-      header.setBackground(saFill("171a21"));
-      saRenderList(list, filter, query, width);
-    }],
-    ["14 свечение редких", function(){
-      saOptions.glow = true;
-      saRenderList(list, filter, query, width);
-    }],
-    ["15 кнопка примера", function(){
-      dialog.buttons.button(saText("Пример", "Приклад", "Preview"), Icon.play, function(){
-        showAchievementToast(findAchievement("lethal-payload"), true);
-      }).size(210, 64);
-    }]
-  ];
-
-  function next(index){
-    if(!dialog.isShown()) return;
-    if(index >= steps.length){
-      saStep("ГОТОВО");
-      dialog.title.setText(bundleText("sa.menu", "Achievements"));
-      return;
-    }
-    try{
-      saStep(steps[index][0]);
-      // The step number stays on screen, so it can be read right before a crash.
-      dialog.title.setText(steps[index][0]);
-      steps[index][1]();
-      saLog("done " + steps[index][0]);
-    }catch(error){
-      saClearTrace();
-      writeDiagnosticLog(steps[index][0], error);
-      showCopyableError(steps[index][0], error);
-      return;
-    }
-    // Wait, so the part is really drawn before the next one is added.
-    next(index + 1);
-  }
-  next(0);
+  saLog("window shown");
 }
 
 // Fallback window.
