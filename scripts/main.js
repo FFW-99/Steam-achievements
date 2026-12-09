@@ -720,6 +720,16 @@ function saLog(message){
   }catch(ignored){}
 }
 
+// Timer.schedule runs on the Arc timer THREAD. Creating textures or UI there can crash the game
+// at random, so the work is handed back to the main game thread.
+function saLater(seconds, fn){
+  Timer.schedule(run(function(){
+    Core.app.post(run(function(){
+      try{ fn(); }catch(error){ writeDiagnosticLog("saLater failed", error); saLog("ERROR " + error); }
+    }));
+  }), seconds);
+}
+
 function saStep(name){
   saLog("STEP " + name);
 }
@@ -1027,9 +1037,9 @@ function openAchievementsSteam(){
       return;
     }
     // Wait, so the part is really drawn before the next one is added.
-    Timer.schedule(run(function(){ next(index + 1); }), 0.8);
+    saLater(0.8, function(){ next(index + 1); });
   }
-  Timer.schedule(run(function(){ next(0); }), 0.8);
+  saLater(0.8, function(){ next(0); });
 }
 
 // Fallback window.
@@ -1812,7 +1822,7 @@ try{
 safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, function(){
   try{
     installEventHooks();
-    Timer.schedule(run(function(){
+    saLater(2, function(){
       try{
         var trace = saReadTrace();
         if(trace.length > 0 && trace.indexOf("ЗАКРЫТО") < 0){
@@ -1820,7 +1830,7 @@ safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, funct
           saShowReport(trace);
         }
       }catch(reportError){ writeDiagnosticLog("Crash report failed", reportError); }
-    }), 2);
+    });
     writeDiagnosticLog("Mod loaded; achievements=" + ACHIEVEMENTS.length, null);
     print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " entries.");
   }catch(error){
