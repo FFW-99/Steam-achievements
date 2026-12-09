@@ -697,7 +697,7 @@ function rarityLabel(value){
 // ===== Steam-style window, built part by part with a crash log =====
 // A native crash leaves no game log, so every step is saved to disk BEFORE it runs.
 var SA_TRACE_KEY = "steam-achievements.trace.v8";
-var saOptions = {fill:false, glow:false, icons:false};
+var saOptions = {fill:false, glow:false, icons:false, level:0};
 // Cards are shown in small portions: 87 at once is too heavy for a phone.
 var SA_PORTION = 8;
 var saLimit = SA_PORTION;
@@ -793,8 +793,12 @@ function saDateTime(id){
   return achievementDate(id) + "  " + hours + ":" + minutes;
 }
 
+// Card is built in levels so a crash can be pinned to one detail:
+// 0 name only, 1 + description, 2 + icon frame, 3 + players %, 4 + progress bar, 5 + date.
 function saCard(list, item, width){
   var id = item[0];
+  var level = saOptions.level;
+  saLog("card " + id + " L" + level + " begin");
   var done = !!progress[id];
   var rate = achievementRarity(id);
   var rare = rate != null && rate <= 10;
@@ -804,42 +808,59 @@ function saCard(list, item, width){
   card.left();
   card.margin(8);
 
-  var tile = new Table(saFill("171d25"));
-  if(saOptions.icons) tile.image(saIcon(id)).size(44).color(done ? Color.white : Color.valueOf("6b7380"));
-  var holder = new Table();
-  holder.add(tile).size(52);
-  if(rare && saOptions.glow){
-    // Pulsing gold glow behind the icon of rare achievements.
-    var glow = new Image(Tex.whiteui);
-    glow.setColor(Color.valueOf("ffd45e"));
-    glow.actions(Actions.forever(Actions.sequence(Actions.alpha(0.25, 0.9), Actions.alpha(1, 0.9))));
-    card.stack(glow, holder).size(60).top().padRight(12);
-  }else{
-    card.add(holder).size(60).top().padRight(12);
+  if(level >= 2){
+    saLog("card " + id + " icon frame");
+    var tile = new Table(saFill("171d25"));
+    if(saOptions.icons) tile.image(saIcon(id)).size(44).color(done ? Color.white : Color.valueOf("6b7380"));
+    var holder = new Table();
+    holder.add(tile).size(52);
+    if(rare && saOptions.glow){
+      var glow = new Image(Tex.whiteui);
+      glow.setColor(Color.valueOf("ffd45e"));
+      glow.actions(Actions.forever(Actions.sequence(Actions.alpha(0.25, 0.9), Actions.alpha(1, 0.9))));
+      card.stack(glow, holder).size(60).top().padRight(12);
+    }else{
+      card.add(holder).size(60).top().padRight(12);
+    }
   }
 
   var info = new Table();
   info.left();
-  info.add((done ? "[white]" : "[#c6d4df]") + achievementName(item) + "[]").width(textWidth).wrap().left().row();
-  info.add("[#8f98a0]" + achievementDescription(item) + "[]").width(textWidth).wrap().left().row();
-  var counter = achievementProgressText(id);
-  if(!done && counter != null){
-    var parts = counter.split(" / ");
-    var current = Number(parts[0].replace(/,/g, ""));
-    var target = Number(parts[1].replace(/,/g, ""));
-    saBar(info, current / target, Math.min(textWidth, 260), 6);
-    info.add("[#8f98a0]" + counter + "[]").left().row();
+  saLog("card " + id + " name");
+  var nameText = (done ? "[white]" : "[#c6d4df]") + achievementName(item) + "[]";
+  if(level >= 1) info.add(nameText).width(textWidth).wrap().left().row();
+  else info.add(nameText).left().row();
+
+  if(level >= 1){
+    saLog("card " + id + " description");
+    info.add("[#8f98a0]" + achievementDescription(item) + "[]").width(textWidth).wrap().left().row();
   }
-  if(rate != null){
+  if(level >= 3 && rate != null){
+    saLog("card " + id + " players percent");
     info.add((rare ? "[#ffd45e]" : "[#67707b]") + rate.toFixed(1) + "% " +
       bundleText("sa.players-earned", "of players") + "[]").width(textWidth).wrap().left().padTop(2).row();
   }
-  if(done){
+  if(level >= 4){
+    saLog("card " + id + " progress");
+    var counter = achievementProgressText(id);
+    if(!done && counter != null){
+      var parts = counter.split(" / ");
+      var current = Number(parts[0].replace(/,/g, ""));
+      var target = Number(parts[1].replace(/,/g, ""));
+      saBar(info, current / target, Math.min(textWidth, 260), 6);
+      info.add("[#8f98a0]" + counter + "[]").left().row();
+    }
+  }
+  if(level >= 5 && done){
+    saLog("card " + id + " date");
     info.add("[#66c0f4]" + bundleText("sa.status-unlocked", "UNLOCKED") + "  " + saDateTime(id) + "[]")
       .width(textWidth).wrap().left().padTop(2).row();
   }
-  card.add(info).width(textWidth).left().top();
+  saLog("card " + id + " adding to list");
+  if(level >= 1) card.add(info).width(textWidth).left().top();
+  else card.add(info).left().top();
   list.add(card).width(width).padBottom(4).row();
+  saLog("card " + id + " end");
 }
 
 function saRenderList(list, filter, query, width){
@@ -863,6 +884,7 @@ function saRenderList(list, filter, query, width){
       Core.app.post(run(function(){ saRenderList(list, filter, query, width); }));
     }).size(width, 52).padTop(4).row();
   }
+  saLog("list rendered, cards shown " + Math.min(shown, saLimit));
   if(shown === 0) list.add("[#8f98a0]" + bundleText("sa.empty-search", "No matching achievements.") + "[]").pad(20).row();
 }
 
@@ -870,6 +892,7 @@ function openAchievementsSteam(){
   saOptions.fill = false;
   saOptions.glow = false;
   saOptions.icons = false;
+  saOptions.level = 0;
   saLimit = SA_PORTION;
   saStep("1 пустое окно");
   saLog("new BaseDialog");
@@ -938,25 +961,46 @@ function openAchievementsSteam(){
       }).width(width - 40);
       page.add(search).width(width).padTop(4).padBottom(8).row();
     }],
-    ["6 карточки без иконок", function(){
+    ["6 карточка: только название", function(){
       page.add(list).width(width).top().row();
+      saOptions.level = 0;
       saRenderList(list, filter, query, width);
     }],
-    ["7 иконки", function(){
+    ["7 + описание", function(){
+      saOptions.level = 1;
+      saRenderList(list, filter, query, width);
+    }],
+    ["8 + рамка иконки", function(){
+      saOptions.level = 2;
+      saRenderList(list, filter, query, width);
+    }],
+    ["9 + проценты игроков", function(){
+      saOptions.level = 3;
+      saRenderList(list, filter, query, width);
+    }],
+    ["10 + полоски прогресса", function(){
+      saOptions.level = 4;
+      saRenderList(list, filter, query, width);
+    }],
+    ["11 + дата получения", function(){
+      saOptions.level = 5;
+      saRenderList(list, filter, query, width);
+    }],
+    ["12 иконки", function(){
       saOptions.icons = true;
       saRenderList(list, filter, query, width);
     }],
-    ["8 синий цвет Steam", function(){
+    ["13 синий цвет Steam", function(){
       saOptions.fill = true;
       page.setBackground(saFill("1b2838"));
       header.setBackground(saFill("171a21"));
       saRenderList(list, filter, query, width);
     }],
-    ["9 свечение редких", function(){
+    ["14 свечение редких", function(){
       saOptions.glow = true;
       saRenderList(list, filter, query, width);
     }],
-    ["10 кнопка примера", function(){
+    ["15 кнопка примера", function(){
       dialog.buttons.button(saText("Пример", "Приклад", "Preview"), Icon.play, function(){
         showAchievementToast(findAchievement("lethal-payload"), true);
       }).size(210, 64);
