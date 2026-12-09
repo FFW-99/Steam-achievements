@@ -706,7 +706,7 @@ function rarityLabel(value){
 var SA_TRACE_KEY = "steam-achievements.trace.v8";
 var saOptions = {fill:false, glow:false, icons:false, level:0};
 // Cards are shown in small portions: 87 at once is too heavy for a phone.
-var SA_PORTION = 8;
+var SA_PORTION = 20;
 var saLimit = SA_PORTION;
 
 // The log is a text file in the game data folder: steam-achievements-trace.txt.
@@ -1052,7 +1052,7 @@ function openAchievementsSteam(){
     if(!dialog.isShown()) return;
     if(index >= steps.length){
       saStep("ГОТОВО");
-      dialog.title.setText("ГОТОВО");
+      dialog.title.setText(bundleText("sa.menu", "Achievements"));
       return;
     }
     try{
@@ -1068,9 +1068,9 @@ function openAchievementsSteam(){
       return;
     }
     // Wait, so the part is really drawn before the next one is added.
-    saLater(0.8, function(){ next(index + 1); });
+    next(index + 1);
   }
-  saLater(0.8, function(){ next(0); });
+  next(0);
 }
 
 // Fallback window.
