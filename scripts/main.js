@@ -278,7 +278,14 @@ function achievementDescription(item){
 
 function formatAchievementNumber(value){
   var n = Math.max(0, Math.floor(Number(value) || 0));
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  // No regular expression here: Rhino on Android can crash on this lookahead pattern.
+  var digits = String(n);
+  var out = "";
+  for(var i = 0; i < digits.length; i++){
+    if(i > 0 && (digits.length - i) % 3 === 0) out += ",";
+    out += digits.charAt(i);
+  }
+  return out;
 }
 
 function achievementProgressText(id){
@@ -720,14 +727,12 @@ function saLog(message){
   }catch(ignored){}
 }
 
-// Timer.schedule runs on the Arc timer THREAD. Creating textures or UI there can crash the game
-// at random, so the work is handed back to the main game thread.
+// Everything runs on the main game thread: Time.run waits the given number of ticks (60 = 1 second)
+// inside the game's own update loop. Arc's Timer runs JS on a separate thread, which is unsafe here.
 function saLater(seconds, fn){
-  Timer.schedule(run(function(){
-    Core.app.post(run(function(){
-      try{ fn(); }catch(error){ writeDiagnosticLog("saLater failed", error); saLog("ERROR " + error); }
-    }));
-  }), seconds);
+  Time.run(seconds * 60, run(function(){
+    try{ fn(); }catch(error){ writeDiagnosticLog("saLater failed", error); saLog("ERROR " + error); }
+  }));
 }
 
 function saStep(name){
@@ -751,6 +756,22 @@ function saShowReport(trace){
   try{ report += "Телефон: " + (Vars.mobile ? "да" : "нет") + ", экран " + Core.graphics.getWidth() + "x" + Core.graphics.getHeight() + "\n"; }catch(ignored){}
   report += "Файл: " + saTraceFile().absolutePath() + "\n";
   report += "Строки: время | память Java | память native | действие. Последняя строка = то, что уронило игру.\n";
+  // The game's own crash report (exact Java line), if the game wrote one.
+  try{
+    var folder = Vars.dataDirectory.child("crashes");
+    var files = folder.exists() ? folder.list() : [];
+    var newest = null;
+    for(var f = 0; f < files.length; f++){
+      if(newest == null || files[f].lastModified() > newest.lastModified()) newest = files[f];
+    }
+    if(newest != null){
+      var crashLines = String(newest.readString()).split("\n");
+      report += "\n=== ЛОГ ВЫЛЕТА ИГРЫ (" + newest.name() + ") ===\n" + crashLines.slice(0, 25).join("\n") + "\n";
+    }else{
+      report += "\nЛога вылета игры нет: значит, игра убита на уровне Android.\n";
+    }
+  }catch(crashError){ report += "\nПапку crashes прочитать не вышло: " + crashError + "\n"; }
+  report += "\n=== ШАГИ МОДА ===\n";
   var lines = trace.split("\n");
   report += lines.slice(Math.max(0, lines.length - 45)).join("\n");
   var dialog = new BaseDialog("LOG");
@@ -764,17 +785,14 @@ function saShowReport(trace){
 
 function openAchievements(){
   try{
-    var trace = saReadTrace();
-    if(trace.length > 0 && trace.indexOf("ЗАКРЫТО") < 0){
-      saClearTrace();
-      saShowReport(trace);
-      return;
-    }
+    // An old crash report is shown once at game start, never instead of this window.
     saClearTrace();
     saT0 = Date.now();
     saLog("OPEN pressed, game " + Version.buildString() + ", screen " + Core.graphics.getWidth() + "x" + Core.graphics.getHeight() + ", mobile " + Vars.mobile);
-    // Heartbeat: shows how long the game kept running after the last action.
-    Timer.schedule(run(function(){ saLog("tick"); }), 0.25, 0.25, 80);
+    // Heartbeat on the main thread: shows how long the game kept running after the last action.
+    for(var beat = 1; beat <= 40; beat++){
+      (function(n){ saLater(n * 0.25, function(){ saLog("tick"); }); })(beat);
+    }
     openAchievementsSteam();
   }catch(error){
     writeDiagnosticLog("Opening achievements window failed", error);
@@ -787,12 +805,22 @@ function saFill(hex){
 }
 
 function saBar(parent, fraction, width, height){
+  saLog("bar begin fraction=" + fraction + " width=" + width);
   var bar = new Table();
   var done = Math.max(0, Math.min(1, fraction)) * width;
+  if(isNaN(done)) done = 0;
   bar.left();
-  if(done >= 1) bar.image(Tex.whiteui).color(Color.valueOf("1a9fff")).width(done).height(height);
-  if(width - done >= 1) bar.image(Tex.whiteui).color(Color.valueOf("3d4450")).width(width - done).height(height);
+  if(done >= 1){
+    saLog("bar blue part " + done);
+    bar.image(Tex.whiteui).color(Color.valueOf("1a9fff")).width(done).height(height);
+  }
+  if(width - done >= 1){
+    saLog("bar grey part " + (width - done));
+    bar.image(Tex.whiteui).color(Color.valueOf("3d4450")).width(width - done).height(height);
+  }
+  saLog("bar adding to parent");
   parent.add(bar).left().padTop(4).row();
+  saLog("bar end");
 }
 
 function saDateTime(id){
@@ -853,11 +881,14 @@ function saCard(list, item, width){
   if(level >= 4){
     saLog("card " + id + " progress");
     var counter = achievementProgressText(id);
+    saLog("card " + id + " progress text = " + counter);
     if(!done && counter != null){
       var parts = counter.split(" / ");
-      var current = Number(parts[0].replace(/,/g, ""));
-      var target = Number(parts[1].replace(/,/g, ""));
+      var current = Number(parts[0].split(",").join(""));
+      var target = Number(parts[1].split(",").join(""));
+      saLog("card " + id + " progress numbers " + current + " of " + target);
       saBar(info, current / target, Math.min(textWidth, 260), 6);
+      saLog("card " + id + " progress counter label");
       info.add("[#8f98a0]" + counter + "[]").left().row();
     }
   }
