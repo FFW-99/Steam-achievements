@@ -344,33 +344,27 @@ function showAchievementToast(item, preview){
     var overlay = new Table();
     overlay.setFillParent(true);
     overlay.touchable = Packages.arc.scene.event.Touchable.disabled;
-    overlay.bottom();
-    if(!inGame) overlay.right();
+    overlay.bottom().right();
 
     var content = new Table(saFill("1b2838"));
     content.left();
     content.margin(8);
-    saAddIcon(content, id, true, rare, 56, 0).top().padRight(10);
+    saAddIcon(content, id, true, rare, 56, 0).top().padRight(8);
 
     var texts = new Table();
-    texts.left();
-    var caption = rare
-      ? "[#ffd45e]" + saText("Редкое достижение получено", "Рідкісне досягнення отримано", "Rare achievement unlocked") + "[]"
-      : "[#66c0f4]" + saText("Достижение получено", "Досягнення отримано", "Achievement unlocked") + "[]";
-    var captionCell = texts.add(caption).left();
-    captionCell.get().setFontScale(0.8);
-    captionCell.row();
-    texts.add("[white]" + achievementName(item) + "[]").left().width(230).wrap().row();
-    var descCell = texts.add("[#8f98a0]" + achievementDescription(item) + "[]").left().width(230).wrap();
-    descCell.get().setFontScale(0.85);
-    descCell.row();
+    texts.left().top();
+    var textW = 210;
+    var capText = rare
+      ? saText("Редкое достижение получено", "Рідкісне досягнення отримано", "Rare achievement unlocked")
+      : saText("Достижение получено", "Досягнення отримано", "Achievement unlocked");
+    saLabel(texts, rare ? "[#ffd45e]" : "[#66c0f4]", capText, 0.7, textW, 0);
+    saLabel(texts, "[white]", achievementName(item), 0.9, textW, 2);
+    saLabel(texts, "[#8f98a0]", achievementDescription(item), 0.7, textW, 2);
     if(rate != null){
-      var rateCell = texts.add((rare ? "[#ffd45e]" : "[#8fb9d6]") + rate.toFixed(1) + "% " +
-        bundleText("sa.players-earned", "of players") + "[]").left();
-      rateCell.get().setFontScale(0.8);
-      rateCell.row();
+      saLabel(texts, rare ? "[#ffd45e]" : "[#8fb9d6]", rate.toFixed(1) + "% " +
+        bundleText("sa.players-earned", "of players"), 0.65, textW, 3);
     }
-    content.add(texts).left().top();
+    content.add(texts).width(textW).left().top();
 
     var framed = new Table();
     framed.add(content).pad(3);
@@ -379,14 +373,13 @@ function showAchievementToast(item, preview){
 
     var slot = activeAchievementToasts.length % 3;
     activeAchievementToasts.push(overlay);
-    overlay.add(box).pad(10).padBottom(10 + slot * 140);
+    overlay.add(box).pad(10).padBottom(10 + slot * 150);
     Core.scene.add(overlay);
 
     box.color.a = 0;
-    box.setTranslation(0, -60);
     box.actions(
       Actions.sequence(
-        Actions.parallel(Actions.fadeIn(0.45), Actions.translateBy(0, 60, 0.45)),
+        Actions.fadeIn(0.4),
         Actions.delay(4),
         Actions.fadeOut(0.5),
         Actions.run(run(function(){
@@ -854,29 +847,87 @@ function saDateTime(id){
   return achievementDate(id) + "  " + hours + ":" + minutes;
 }
 
-// Steam-style row: icon, name, description, progress; percent and date on the right (or below on narrow screens).
-// Rare achievements (10% or less of players) get a pulsing gold frame.
+// ---- soft gold glow, text helpers, icon, row ----
+var saGlowCache = null;
+function saGlowDrawable(){
+  if(saGlowCache != null) return saGlowCache;
+  var pixmap = null;
+  try{
+    var n = 64;
+    pixmap = new Pixmap(n, n);
+    var pixel = new Color(1, 0.78, 0.24, 0);
+    var inner = 0.30;
+    for(var x = 0; x < n; x++){
+      for(var y = 0; y < n; y++){
+        var u = Math.abs((x + 0.5) / n - 0.5), v = Math.abs((y + 0.5) / n - 0.5);
+        var e = Math.max(u, v) * 0.7 + Math.sqrt(u * u + v * v) * 0.3;
+        var a = 0;
+        if(e <= inner) a = 0.9;
+        else if(e < 0.5){ var k = 1 - (e - inner) / (0.5 - inner); a = 0.9 * k * k; }
+        pixel.set(1, 0.78, 0.24, a);
+        pixmap.set(x, y, pixel);
+      }
+    }
+    var texture = new Texture(pixmap);
+    texture.setFilter(Texture.TextureFilter.linear);
+    saGlowCache = new TextureRegionDrawable(new TextureRegion(texture));
+  }catch(error){
+    writeDiagnosticLog("Glow texture failed", error);
+    saGlowCache = Tex.whiteui;
+  }finally{
+    if(pixmap != null){ try{ pixmap.dispose(); }catch(ignored){} }
+  }
+  return saGlowCache;
+}
+
 function saGlow(color, pulse){
-  var glow = new Image(Tex.whiteui);
+  var glow = new Image(pulse ? saGlowDrawable() : Tex.whiteui);
   glow.setColor(Color.valueOf(color));
   if(pulse){
     try{
-      glow.actions(Actions.forever(Actions.sequence(Actions.alpha(0.35, 1.1), Actions.alpha(1, 1.1))));
+      glow.actions(Actions.forever(Actions.sequence(Actions.alpha(0.4, 1.3), Actions.alpha(1, 1.3))));
     }catch(error){ writeDiagnosticLog("Glow animation failed", error); }
   }
   return glow;
 }
 
-// Icon with its frame. Rare achievements get a gold ring that pulses around the icon itself.
+// Icon with its frame. Rare achievements get a soft gold glow that pulses around the icon.
 function saAddIcon(table, id, done, rare, size, pad){
   var tile = new Table(saFill("11161d"));
   if(saOptions.icons) tile.image(saIcon(id)).size(size - 12).color(done ? Color.white : Color.valueOf("5f6875"));
   if(!rare) return table.add(tile).size(size).pad(pad);
   var border = new Table(saFill("ffd45e"));
-  border.add(tile).size(size).pad(2);
+  border.add(tile).size(size).pad(1.5);
   var halo = new Table();
-  halo.add(border).pad(5);
-  return table.stack(saGlow("ffd45e", true), halo).size(size + 14);
+  halo.add(border).pad(10);
+  return table.stack(saGlow("ffffff", true), halo).size(size + 23);
+}
+
+// Number of lines a text needs at the given width and font scale (conservative estimate).
+function saLines(text, width, scale){
+  var perLine = Math.max(6, Math.floor(width / (9.5 * scale)));
+  var words = String(text).split(" ");
+  var lines = 1, used = 0;
+  for(var i = 0; i < words.length; i++){
+    var w = words[i].length;
+    if(used > 0 && used + 1 + w > perLine){ lines++; used = w; }
+    else used += (used > 0 ? 1 : 0) + w;
+    while(used > perLine){ lines++; used -= perLine; }
+  }
+  return lines;
+}
+
+// Adds a small wrapped label with a FIXED height, so lines can never overlap. Returns the height used.
+function saLabel(table, color, text, scale, width, gap){
+  var lines = saLines(text, width, scale);
+  var h = Math.ceil(lines * 19 * scale + 3);
+  var cell = table.add(color + text + "[]").left().top().width(width).height(h).padTop(gap).wrap();
+  try{
+    cell.get().setFontScale(scale);
+    cell.get().setAlignment(Align.topLeft);
+  }catch(error){}
+  cell.row();
+  return h + gap;
 }
 
 function saCard(list, item, width){
@@ -885,51 +936,42 @@ function saCard(list, item, width){
   var done = !!progress[id];
   var rate = achievementRarity(id);
   var rare = rate != null && rate <= 10;
-  var wide = width >= 560;
-  var rightWidth = wide ? 170 : 0;
-  var iconSize = 64;
-  var textWidth = Math.max(120, width - iconSize - 44 - rightWidth);
+  var iconSize = 56;
+  var iconCell = iconSize + (rare ? 23 : 14);
+  var textWidth = Math.max(110, width - iconCell - 16 - 8 - 14);
 
   var row = new Table(saFill(done ? "223a52" : "1e2530"));
   row.left();
   row.margin(8);
-
-  saAddIcon(row, id, done, rare, iconSize, 7).top().padRight(10);
+  saAddIcon(row, id, done, rare, iconSize, 7).top().padRight(8);
 
   var info = new Table();
-  info.left();
-  info.add((done ? "[white]" : "[#c6d4df]") + achievementName(item) + "[]").width(textWidth).wrap().left().row();
-  info.add("[#8f98a0]" + achievementDescription(item) + "[]").width(textWidth).wrap().left().padTop(2).row();
+  info.left().top();
+  var h = 0;
+  h += saLabel(info, done ? "[white]" : "[#c6d4df]", achievementName(item), 0.85, textWidth, 0);
+  h += saLabel(info, "[#8f98a0]", achievementDescription(item), 0.7, textWidth, 2);
 
   var counter = achievementProgressText(id);
   if(!done && counter != null){
     var parts = counter.split(" / ");
     var current = Number(parts[0].split(",").join(""));
     var target = Number(parts[1].split(",").join(""));
-    saBar(info, current / target, Math.min(textWidth, 300), 6);
-    info.add("[#8f98a0]" + counter + "[]").left().row();
+    saBar(info, current / target, Math.min(textWidth, 260), 6);
+    h += 10;
+    h += saLabel(info, "[#8f98a0]", counter, 0.65, textWidth, 1);
   }
 
-  var rateText = rate == null ? "" : (rare ? "[#ffd45e]" : "[#8fb9d6]") + rate.toFixed(1) + "%[] [#67707b]" +
-    bundleText("sa.players-earned", "of players") + "[]";
-  var dateText = done ? "[#66c0f4]" + bundleText("sa.status-unlocked", "UNLOCKED") + "[]\n[#8f98a0]" + saDateTime(id) + "[]" : "";
-
-  if(wide){
-    row.add(info).width(textWidth).left().top().growX();
-    var right = new Table();
-    right.right();
-    if(rateText.length > 0) right.add(rateText).right().row();
-    if(dateText.length > 0) right.add(dateText).right().padTop(4).row();
-    row.add(right).width(rightWidth).right().top();
-  }else{
-    if(rateText.length > 0) info.add(rateText).left().padTop(3).row();
-    if(dateText.length > 0) info.add(dateText).left().padTop(3).row();
-    row.add(info).width(textWidth).left().top();
+  // Percent of players and unlock date go at the bottom.
+  if(rate != null){
+    h += saLabel(info, rare ? "[#ffd45e]" : "[#8fb9d6]",
+      rate.toFixed(1) + "% " + bundleText("sa.players-earned", "of players"), 0.65, textWidth, 4);
+  }
+  if(done){
+    h += saLabel(info, "[#66c0f4]", bundleText("sa.status-unlocked", "UNLOCKED") + "  " + saDateTime(id), 0.65, textWidth, 1);
   }
 
-  // Fixed height: wrapped text must never push a row into the next one.
-  var rowH = wide ? 96 : (done ? 150 : 114);
-  if(!done && counter != null) rowH += 34;
+  row.add(info).width(textWidth).left().top();
+  var rowH = Math.max(iconCell + 14, h + 14) + 16;
   list.add(row).size(width, rowH).padBottom(6).row();
   saLog("card " + id + " end");
 }
