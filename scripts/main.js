@@ -332,61 +332,75 @@ function saText(ru, uk, en){
   return lang === "ru" ? ru : lang === "uk" ? uk : en;
 }
 
-// Steam-like popup: slides up, stays, fades out. Rare ones get a pulsing gold frame.
+// Steam-like popup. In the menu: bottom right. In a game: bottom centre.
+function saBuildToast(item, simple){
+  var id = item[0];
+  var rate = achievementRarity(id);
+  var rare = rate != null && rate <= 10;
+  var tk = saK();
+  var avail = saAvail();
+  var toastIcon = saClamp(Math.round(avail / 9), 30, 48);
+  var toastIconCell = rare ? saIconCell(toastIcon, true) : toastIcon;
+
+  var content = new Table(saFill("1b2838"));
+  content.left().top();
+  content.margin(7);
+  if(simple) content.add(new Image(saIcon(id))).size(toastIcon).top().padRight(8);
+  else saAddIcon(content, id, true, rare, toastIcon, 0).top().padRight(8);
+
+  var textW = Math.max(90, Math.min(230, avail - toastIconCell - 60));
+  var texts = new Table();
+  texts.left().top();
+  var capText = rare
+    ? saText("Редкое достижение получено", "Рідкісне досягнення отримано", "Rare achievement unlocked")
+    : saText("Достижение получено", "Досягнення отримано", "Achievement unlocked");
+  var textsH = saLabel(texts, rare ? "[#ffd45e]" : "[#66c0f4]", capText, 0.55 * tk, textW, 0, 2);
+  textsH += saLabel(texts, "[white]", achievementName(item), 0.75 * tk, textW, 2, 2);
+  textsH += saLabel(texts, "[#b4bfca]", achievementDescription(item), 0.58 * tk, textW, 2, 3);
+  if(rate != null){
+    textsH += saLabel(texts, rare ? "[#ffd45e]" : "[#8fb9d6]", rate.toFixed(1) + "% " +
+      bundleText("sa.players-earned", "of players"), 0.52 * tk, textW, 3, 2);
+  }
+  content.add(texts).width(textW).left().top();
+
+  var box = new Table();
+  var framed = new Table();
+  framed.add(content).pad(2);
+  if(simple) box.add(framed);
+  else box.stack(saGlow("2a475e", false), framed);
+  return {box: box, height: Math.max(toastIconCell, textsH) + 18};
+}
+
 function showAchievementToast(item, preview){
   if(item == null) return false;
   if(!preview && activeAchievementToasts.length >= 3){ saToastQueue.push(item); return true; }
+  var built = null, failure = "";
+  try{ built = saBuildToast(item, false); }
+  catch(error){
+    failure = String(error);
+    writeDiagnosticLog("Achievement popup failed", error);
+    saLog("ERROR popup: " + error);
+    try{ built = saBuildToast(item, true); }catch(error2){ writeDiagnosticLog("Simple popup failed", error2); saLog("ERROR simple popup: " + error2); }
+  }
+  if(built == null) return false;
   try{
-    var id = item[0];
-    var rate = achievementRarity(id);
-    var rare = rate != null && rate <= 10;
     var inGame = Vars.state != null && !Vars.state.isMenu();
-
     var overlay = new Table();
     overlay.setFillParent(true);
     overlay.touchable = Packages.arc.scene.event.Touchable.disabled;
-    overlay.top();
+    overlay.bottom();
+    if(!inGame) overlay.right();
 
-    var content = new Table(saFill("1b2838"));
-    content.left();
-    content.margin(8);
-    var tk = saK();
-    var toastIcon = saClamp(Math.round(saAvail() / 8), 34, 56);
-    var toastIconCell = rare ? saIconCell(toastIcon, true) : toastIcon;
-    saAddIcon(content, id, true, rare, toastIcon, 0).top().padRight(8);
-
-    var texts = new Table();
-    texts.left().top();
-    var textW = Math.max(100, Math.min(240, saAvail() - toastIconCell - 62));
-    var capText = rare
-      ? saText("Редкое достижение получено", "Рідкісне досягнення отримано", "Rare achievement unlocked")
-      : saText("Достижение получено", "Досягнення отримано", "Achievement unlocked");
-    var textsH = saLabel(texts, rare ? "[#ffd45e]" : "[#66c0f4]", capText, 0.7 * tk, textW, 0);
-    textsH += saLabel(texts, "[white]", achievementName(item), 0.9 * tk, textW, 2);
-    textsH += saLabel(texts, "[#8f98a0]", achievementDescription(item), 0.7 * tk, textW, 2);
-    if(rate != null){
-      textsH += saLabel(texts, rare ? "[#ffd45e]" : "[#8fb9d6]", rate.toFixed(1) + "% " +
-        bundleText("sa.players-earned", "of players"), 0.65 * tk, textW, 3);
-    }
-    content.add(texts).width(textW).left().top();
-
-    var framed = new Table();
-    framed.add(content).pad(3);
-    var box = new Table();
-    box.stack(saGlow("2a475e", false), framed);
-
-    // Stack above toasts that are still visible; start again from the bottom if the screen is full.
-    var toastH = Math.max(toastIconCell, textsH) + 22;
     var offset = 0;
     for(var q = 0; q < activeToastHeights.length; q++) offset += activeToastHeights[q] + 8;
-    try{ if(offset + toastH + 20 > Core.graphics.getHeight() / Scl.scl(1)) offset = 0; }catch(ignoredHeight){}
+    try{ if(offset + built.height + 20 > Core.graphics.getHeight() / Scl.scl(1)) offset = 0; }catch(ignoredHeight){}
     activeAchievementToasts.push(overlay);
-    activeToastHeights.push(toastH);
-    overlay.add(box).pad(10).padTop(10 + offset + (inGame ? 36 : 0));
+    activeToastHeights.push(built.height);
+    overlay.add(built.box).pad(10).padBottom(10 + offset);
     Core.scene.add(overlay);
 
-    box.color.a = 0;
-    box.actions(
+    built.box.color.a = 0;
+    built.box.actions(
       Actions.sequence(
         Actions.fadeIn(0.4),
         Actions.delay(4),
@@ -402,12 +416,11 @@ function showAchievementToast(item, preview){
         }))
       )
     );
-    Sounds.message.play();
+    try{ Sounds.message.play(); }catch(soundError){}
     return true;
-  }catch(error){
-    writeDiagnosticLog("Achievement popup failed", error);
-    saLog("ERROR popup: " + error);
-    try{ Vars.ui.showInfoToast(achievementName(item), 4); }catch(ignored){}
+  }catch(error3){
+    writeDiagnosticLog("Achievement popup placement failed", error3);
+    saLog("ERROR popup placement: " + error3);
     return false;
   }
 }
@@ -744,7 +757,7 @@ function rarityLabel(value){
 // ===== Steam-style window, built part by part with a crash log =====
 // A native crash leaves no game log, so every step is saved to disk BEFORE it runs.
 var SA_TRACE_KEY = "steam-achievements.trace.v8";
-var saOptions = {fill:false, glow:false, icons:false, level:0};
+var saOptions = {fill:true, glow:true, icons:true, level:0};
 // Cards are shown in small portions: 87 at once is too heavy for a phone.
 var SA_PORTION = 30;
 var saLimit = SA_PORTION;
@@ -878,7 +891,7 @@ function saAvail(){
 }
 
 // Font factor and sizes that follow the screen: from keypad phones (~220 wide) to desktop windows.
-function saK(){ return Math.max(0.75, Math.min(1.15, saAvail() / 400)); }
+function saK(){ return Math.max(0.75, Math.min(1.1, saAvail() / 420)); }
 function saClamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
 function saRarePad(size){ return Math.max(8, Math.round(size * 0.26)); }
 function saIconCell(size, rare){ return rare ? size + 4 + 2 * saRarePad(size) : size + 14; }
@@ -950,61 +963,76 @@ function saAddIcon(table, id, done, rare, size, pad){
   return table.stack(steady, saGlow("ffffff", true), halo).size(size + 4 + 2 * rp);
 }
 
-// Fallback estimate of the number of lines.
-function saLines(text, width, scale){
-  var perLine = Math.max(6, Math.floor(width / (10.5 * scale)));
+// ---- Text engine: every line is its own one-line label, so lines can never overlap. ----
+var saProbe = null;
+function saProbeLabel(scale){
+  if(saProbe == null) saProbe = new Label("");
+  saProbe.setWrap(false);
+  saProbe.setFontScale(scale);
+  return saProbe;
+}
+function saTextWidth(text, scale){
+  try{
+    var probe = saProbeLabel(scale);
+    probe.setText(String(text));
+    var w = probe.getPrefWidth();
+    if(w >= 0 && w < 20000) return w;
+  }catch(error){}
+  return String(text).length * 10 * scale;
+}
+function saLineHeight(scale){
+  try{
+    var probe = saProbeLabel(scale);
+    probe.setText("Ag");
+    var h = probe.getPrefHeight();
+    if(h > 0 && h < 300) return Math.ceil(h) + 2;
+  }catch(error){}
+  return Math.ceil(21 * scale) + 2;
+}
+var saLastCut = false;
+// Splits text into lines that fit the width; more than maxLines are cut with "...".
+function saWrapLines(text, scale, width, maxLines){
   var words = String(text).split(" ");
-  var lines = 1, used = 0;
+  var lines = [], line = "";
   for(var i = 0; i < words.length; i++){
-    var w = words[i].length;
-    if(used > 0 && used + 1 + w > perLine){ lines++; used = w; }
-    else used += (used > 0 ? 1 : 0) + w;
-    while(used > perLine){ lines++; used -= perLine; }
+    var w = words[i];
+    if(w.length === 0) continue;
+    var trial = line.length > 0 ? line + " " + w : w;
+    if(saTextWidth(trial, scale) <= width){ line = trial; continue; }
+    if(line.length > 0){ lines.push(line); line = ""; }
+    while(w.length > 1 && saTextWidth(w, scale) > width){
+      var n = w.length;
+      while(n > 1 && saTextWidth(w.substring(0, n), scale) > width) n--;
+      lines.push(w.substring(0, n));
+      w = w.substring(n);
+    }
+    line = w;
+  }
+  if(line.length > 0) lines.push(line);
+  if(lines.length === 0) lines.push("");
+  saLastCut = false;
+  if(lines.length > maxLines){
+    saLastCut = true;
+    lines = lines.slice(0, maxLines);
+    var last = lines[maxLines - 1];
+    while(last.length > 0 && saTextWidth(last + "...", scale) > width) last = last.substring(0, last.length - 1);
+    while(last.length > 0 && last.charAt(last.length - 1) === " ") last = last.substring(0, last.length - 1);
+    lines[maxLines - 1] = last + "...";
   }
   return lines;
 }
 
-// Real text height measured with a Label of the same width and font scale.
-function saMeasure(text, scale, width){
-  try{
-    var probe = new Label(String(text));
-    probe.setWrap(true);
-    probe.setFontScale(scale);
-    probe.setWidth(width);
-    var h = probe.getPrefHeight();
-    if(h > 0 && h < 3000) return Math.ceil(h) + 3;
-  }catch(error){}
-  return Math.ceil(saLines(text, width, scale) * 21 * scale + 3);
-}
-
-// Cuts the text with "..." so it fits into maxLines lines.
-function saFit(text, scale, width, maxLines){
-  try{
-    text = String(text);
-    var lineH = saMeasure("A", scale, width) - 3;
-    var maxH = lineH * maxLines + 4;
-    if(saMeasure(text, scale, width) <= maxH) return text;
-    var lo = 0, hi = text.length;
-    while(lo < hi){
-      var mid = Math.ceil((lo + hi) / 2);
-      if(saMeasure(text.substring(0, mid) + "...", scale, width) <= maxH) lo = mid; else hi = mid - 1;
-    }
-    var cut = text.substring(0, lo);
-    while(cut.length > 0 && cut.charAt(cut.length - 1) === " ") cut = cut.substring(0, cut.length - 1);
-    return cut + "...";
-  }catch(error){ return text; }
-}
-
-// Adds a small wrapped label with a FIXED measured height. Returns the height used (with the gap).
-function saLabel(table, color, text, scale, width, gap){
-  var h = saMeasure(text, scale, width);
-  var cell = table.add(color + text + "[]").left().top().width(width).height(h).padTop(gap).wrap();
-  try{
-    cell.get().setFontScale(scale);
-    cell.get().setAlignment(Align.topLeft);
-  }catch(error){}
-  cell.row();
-  return h + gap;
+// Adds a text as separate one-line labels. Returns the height used. saLastCut tells if it was cut.
+function saLabel(table, color, text, scale, width, gap, maxLines){
+  var lines = saWrapLines(text, scale, width, maxLines || 99);
+  var lh = saLineHeight(scale);
+  for(var i = 0; i < lines.length; i++){
+    var cell = table.add(color + lines[i] + "[]").left().top().width(width).height(lh);
+    if(i === 0 && gap > 0) cell.padTop(gap);
+    try{ cell.get().setFontScale(scale); }catch(error){}
+    cell.row();
+  }
+  return lines.length * lh + gap;
 }
 
 // Row: icon with name and percent on top; description, progress and date below, full width.
@@ -1015,26 +1043,26 @@ function saCard(list, item, width){
   var rate = achievementRarity(id);
   var rare = rate != null && rate <= 10;
   var k = saK();
-  var iconSize = saClamp(Math.round(saAvail() / 7), 36, 60);
+  var iconSize = saClamp(Math.round(saAvail() / 9), 30, 46);
   var iconCell = saIconCell(iconSize, rare);
-  var inner = Math.max(130, width - 16);
-  var topTextW = Math.max(80, inner - iconCell - 12);
+  var inner = Math.max(120, width - 12);
+  var topTextW = Math.max(70, inner - iconCell - 10);
 
   var row = new Table(saFill(done ? "223a52" : "1e2530"));
   row.left().top();
-  row.margin(8);
+  row.margin(6);
 
   var top = new Table();
   top.left().top();
-  saAddIcon(top, id, done, rare, iconSize, 7).top().padRight(8);
+  saAddIcon(top, id, done, rare, iconSize, 7).top().padRight(6);
   var head = new Table();
   head.left().top();
   var fullName = achievementName(item);
-  var shownName = saFit(fullName, 0.8 * k, topTextW, 2);
-  var headH = saLabel(head, done ? "[white]" : "[#c6d4df]", shownName, 0.8 * k, topTextW, 0);
+  var headH = saLabel(head, done ? "[white]" : "[#c6d4df]", fullName, 0.72 * k, topTextW, 0, 2);
+  var nameCut = saLastCut;
   if(rate != null){
     headH += saLabel(head, rare ? "[#ffd45e]" : "[#8fb9d6]",
-      rate.toFixed(1) + "% " + bundleText("sa.players-earned", "of players"), 0.62 * k, topTextW, 3);
+      rate.toFixed(1) + "% " + bundleText("sa.players-earned", "of players"), 0.55 * k, topTextW, 3, 2);
   }
   top.add(head).width(topTextW).left().top();
   var topH = Math.max(iconCell, headH);
@@ -1042,25 +1070,24 @@ function saCard(list, item, width){
 
   var h = topH;
   var fullDesc = achievementDescription(item);
-  var shownDesc = saFit(fullDesc, 0.65 * k, inner, 3);
-  h += saLabel(row, "[#9fa8b3]", shownDesc, 0.65 * k, inner, 4);
+  h += saLabel(row, "[#aeb8c3]", fullDesc, 0.6 * k, inner, 4, 3);
+  var descCut = saLastCut;
 
   var counter = achievementProgressText(id);
   if(!done && counter != null){
     var parts = counter.split(" / ");
     var current = Number(parts[0].split(",").join(""));
     var target = Number(parts[1].split(",").join(""));
-    saBar(row, current / target, Math.min(inner, 280), saClamp(Math.round(6 * k), 4, 8));
+    saBar(row, current / target, Math.min(inner, 280), saClamp(Math.round(6 * k), 4, 7));
     h += 10;
-    h += saLabel(row, "[#8f98a0]", counter, 0.6 * k, inner, 1);
+    h += saLabel(row, "[#8f98a0]", counter, 0.55 * k, inner, 1, 1);
   }
   if(done){
-    h += saLabel(row, "[#66c0f4]", bundleText("sa.status-unlocked", "UNLOCKED") + "  " + saDateTime(id), 0.6 * k, inner, 3);
+    h += saLabel(row, "[#66c0f4]", bundleText("sa.status-unlocked", "UNLOCKED") + "  " + saDateTime(id), 0.55 * k, inner, 3, 2);
   }
 
-  list.add(row).size(width, h + 16 + 4).padBottom(6).row();
   // A cut text can be read in full by tapping the row.
-  if(shownName !== fullName || shownDesc !== fullDesc){
+  if(nameCut || descCut){
     try{
       row.touchable = Packages.arc.scene.event.Touchable.enabled;
       row.clicked(run(function(){
@@ -1068,6 +1095,8 @@ function saCard(list, item, width){
       }));
     }catch(tapError){}
   }
+
+  list.add(row).size(width, h + 12 + 6).padBottom(4).row();
   saLog("card " + id + " end");
 }
 
@@ -1108,8 +1137,8 @@ function openAchievementsSteam(){
   var avail = saAvail();
   var width = saClamp(avail - 24, 150, 4000);
   var kk = saK();
-  var tabH = avail < 400 ? 36 : 44;
-  var trophySize = saClamp(Math.round(avail / 6), 36, 64);
+  var tabH = avail < 400 ? 32 : 38;
+  var trophySize = saClamp(Math.round(avail / 9), 30, 48);
   var filter = "all";
   var query = "";
   var total = ACHIEVEMENTS.length;
@@ -1133,9 +1162,11 @@ function openAchievementsSteam(){
     header.image(achievementTrophyIcon()).size(trophySize).padRight(10);
     var title = new Table();
     title.left();
-    title.add("[white]Mindustry[]").left().row();
+    title.add("[white]Mindustry[]").left().get().setFontScale(0.8 * kk);
+    title.row();
     title.add("[#c6d4df]" + unlocked + " / " + total + " (" + Math.floor(unlocked * 100 / total) + "%) " +
-      bundleText("sa.unlocked", "unlocked") + "[]").left().row();
+      bundleText("sa.unlocked", "unlocked") + "[]").left().get().setFontScale(0.65 * kk);
+    title.row();
     saBar(title, unlocked / total, Math.max(70, width - trophySize - 60), 8);
     header.add(title).left().growX();
     page.add(header).width(width - 16).padBottom(6).row();
@@ -1184,7 +1215,7 @@ function openAchievementsSteam(){
     dialog.addCloseButton();
     var narrow = avail < 520;
     var bw = saClamp(Math.floor((avail - 40) / 3), 70, 230);
-    var bh = narrow ? 52 : 64;
+    var bh = narrow ? 44 : 52;
     dialog.buttons.button(narrow ? saText("Пример ★", "Приклад ★", "Demo ★") : saText("Пример (редкое)", "Приклад (рідкісне)", "Preview (rare)"), Icon.play, function(){
       showAchievementToast(findAchievement("lethal-payload"), true);
     }).size(bw, bh);
