@@ -133,7 +133,7 @@ var ACHIEVEMENT_SPRITES = {
   "raze":"duo", "spectacular-disaster":"thorium-reactor", "mapper":"logic-display",
   "browser":"world-processor", "creator":"logic-display", "slayer":"dagger",
   "material-ii":"thorium", "material-i":"titanium", "kamikaze":"blast-compound",
-  "direct-assault":"command-center", "swarm":"dagger", "legions":"ground-factory",
+  "direct-assault":"mace", "swarm":"dagger", "legions":"ground-factory",
   "listened":"core-shard", "naval-units":"risso", "collector":"core-nucleus",
   "crowd":"router", "invulnerable":"meltdown", "liftoff":"launch-pad",
   "heresy":"router", "lone-guardian":"core-shard", "incinerate":"pyratite",
@@ -150,7 +150,7 @@ var ACHIEVEMENT_SPRITES = {
   "shields-down":"force-projector", "manual":"micro-processor", "blackout":"power-node",
   "power-surge":"surge-tower", "high-capacity":"battery-large", "bad-idea":"combustion-generator",
   "contamination":"neoplasia-reactor", "modified":"router", "full-experience":"router",
-  "hackerman":"logic-processor", "direct-control":"command-center", "behind-enemy-lines":"oct",
+  "hackerman":"logic-processor", "direct-control":"hail", "behind-enemy-lines":"oct",
   "vengeance":"flare", "airborne":"dagger", "hovercraft":"elude", "terrain-boost":"overdrive-projector",
   "cleanup":"spore-pod", "global-sweep":"spore-pod", "neutralized":"shockwave-tower",
   "unfortunately":"router", "erekir-completion":"core-acropolis", "serpulo-completion":"core-nucleus",
@@ -335,6 +335,7 @@ function saText(ru, uk, en){
 // Steam-like popup: slides up, stays, fades out. Rare ones get a pulsing gold frame.
 function showAchievementToast(item, preview){
   if(item == null) return false;
+  if(!preview && activeAchievementToasts.length >= 3){ saToastQueue.push(item); return true; }
   try{
     var id = item[0];
     var rate = achievementRarity(id);
@@ -344,7 +345,7 @@ function showAchievementToast(item, preview){
     var overlay = new Table();
     overlay.setFillParent(true);
     overlay.touchable = Packages.arc.scene.event.Touchable.disabled;
-    overlay.bottom().right();
+    overlay.top();
 
     var content = new Table(saFill("1b2838"));
     content.left();
@@ -381,7 +382,7 @@ function showAchievementToast(item, preview){
     try{ if(offset + toastH + 20 > Core.graphics.getHeight() / Scl.scl(1)) offset = 0; }catch(ignoredHeight){}
     activeAchievementToasts.push(overlay);
     activeToastHeights.push(toastH);
-    overlay.add(box).pad(10).padBottom(10 + offset);
+    overlay.add(box).pad(10).padTop(10 + offset + (inGame ? 36 : 0));
     Core.scene.add(overlay);
 
     box.color.a = 0;
@@ -394,6 +395,10 @@ function showAchievementToast(item, preview){
           overlay.remove();
           var index = activeAchievementToasts.indexOf(overlay);
           if(index >= 0){ activeAchievementToasts.splice(index, 1); activeToastHeights.splice(index, 1); }
+          if(saToastQueue.length > 0){
+            var nextItem = saToastQueue.shift();
+            saLater(0.3, function(){ showAchievementToast(nextItem); });
+          }
         }))
       )
     );
@@ -463,13 +468,24 @@ function achievementDate(id){
 }
 
 function saIcon(id){
-  var name = String(ACHIEVEMENT_SPRITES[id] || "router");
-  var content = Vars.content.block(name);
-  if(content == null) content = Vars.content.unit(name);
-  if(content == null) content = Vars.content.item(name);
-  if(content == null) content = Vars.content.liquid(name);
-  if(content == null) content = Blocks.router;
-  return content.uiIcon;
+  // Try the chosen sprite, then safe fallbacks, until a region that really exists is found.
+  var names = [String(ACHIEVEMENT_SPRITES[id] || "router"), "router", "duo"];
+  for(var n = 0; n < names.length; n++){
+    try{
+      var name = names[n];
+      var content = Vars.content.block(name);
+      if(content == null) content = Vars.content.unit(name);
+      if(content == null) content = Vars.content.item(name);
+      if(content == null) content = Vars.content.liquid(name);
+      if(content == null) continue;
+      var region = content.uiIcon;
+      if(region == null) continue;
+      var found = true;
+      try{ found = Core.atlas.isFound(region); }catch(foundError){}
+      if(found) return region;
+    }catch(error){}
+  }
+  return Icon.book;
 }
 
 function buildAchievementRows(list, filter){
@@ -961,6 +977,24 @@ function saMeasure(text, scale, width){
   return Math.ceil(saLines(text, width, scale) * 21 * scale + 3);
 }
 
+// Cuts the text with "..." so it fits into maxLines lines.
+function saFit(text, scale, width, maxLines){
+  try{
+    text = String(text);
+    var lineH = saMeasure("A", scale, width) - 3;
+    var maxH = lineH * maxLines + 4;
+    if(saMeasure(text, scale, width) <= maxH) return text;
+    var lo = 0, hi = text.length;
+    while(lo < hi){
+      var mid = Math.ceil((lo + hi) / 2);
+      if(saMeasure(text.substring(0, mid) + "...", scale, width) <= maxH) lo = mid; else hi = mid - 1;
+    }
+    var cut = text.substring(0, lo);
+    while(cut.length > 0 && cut.charAt(cut.length - 1) === " ") cut = cut.substring(0, cut.length - 1);
+    return cut + "...";
+  }catch(error){ return text; }
+}
+
 // Adds a small wrapped label with a FIXED measured height. Returns the height used (with the gap).
 function saLabel(table, color, text, scale, width, gap){
   var h = saMeasure(text, scale, width);
@@ -995,7 +1029,9 @@ function saCard(list, item, width){
   saAddIcon(top, id, done, rare, iconSize, 7).top().padRight(8);
   var head = new Table();
   head.left().top();
-  var headH = saLabel(head, done ? "[white]" : "[#c6d4df]", achievementName(item), 0.8 * k, topTextW, 0);
+  var fullName = achievementName(item);
+  var shownName = saFit(fullName, 0.8 * k, topTextW, 2);
+  var headH = saLabel(head, done ? "[white]" : "[#c6d4df]", shownName, 0.8 * k, topTextW, 0);
   if(rate != null){
     headH += saLabel(head, rare ? "[#ffd45e]" : "[#8fb9d6]",
       rate.toFixed(1) + "% " + bundleText("sa.players-earned", "of players"), 0.62 * k, topTextW, 3);
@@ -1005,7 +1041,9 @@ function saCard(list, item, width){
   row.add(top).left().top().width(inner).height(topH).row();
 
   var h = topH;
-  h += saLabel(row, "[#8f98a0]", achievementDescription(item), 0.65 * k, inner, 4);
+  var fullDesc = achievementDescription(item);
+  var shownDesc = saFit(fullDesc, 0.65 * k, inner, 3);
+  h += saLabel(row, "[#9fa8b3]", shownDesc, 0.65 * k, inner, 4);
 
   var counter = achievementProgressText(id);
   if(!done && counter != null){
@@ -1021,6 +1059,15 @@ function saCard(list, item, width){
   }
 
   list.add(row).size(width, h + 16 + 4).padBottom(6).row();
+  // A cut text can be read in full by tapping the row.
+  if(shownName !== fullName || shownDesc !== fullDesc){
+    try{
+      row.touchable = Packages.arc.scene.event.Touchable.enabled;
+      row.clicked(run(function(){
+        Vars.ui.showInfo("[accent]" + fullName + "[]\n\n" + fullDesc + (rate != null ? "\n\n" + rate.toFixed(1) + "% " + bundleText("sa.players-earned", "of players") : ""));
+      }));
+    }catch(tapError){}
+  }
   saLog("card " + id + " end");
 }
 
@@ -1056,9 +1103,10 @@ function openAchievementsSteam(){
   saLimit = SA_PORTION;
   saStep("окно: старт");
   var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
+  try{ dialog.setFillParent(true); dialog.cont.margin(2); }catch(fillError){}
   // Whole screen width, minus the dialog's own margins.
   var avail = saAvail();
-  var width = saClamp(avail - (avail < 400 ? 40 : 60), 150, 980);
+  var width = saClamp(avail - 24, 150, 4000);
   var kk = saK();
   var tabH = avail < 400 ? 36 : 44;
   var trophySize = saClamp(Math.round(avail / 6), 36, 64);
@@ -1257,6 +1305,10 @@ function safeEvent(eventType, handler, name){
 
 var activeAchievementToasts = [];
 var activeToastHeights = [];
+var saToastQueue = [];
+var saRetroAll = null;
+var saWorldScan = null;
+var SaWorldLoad = Packages.mindustry.game.EventType.WorldLoadEvent;
 
 
 function installNativeAchievementConditions(){
@@ -1358,10 +1410,111 @@ function installNativeAchievementConditions(){
     if(!Vars.steam && Vars.maps.customMaps().size > 0) unlock("browser");
     if(Items.titanium.unlocked()) unlock("material-i");
     if(Items.thorium.unlocked()) unlock("material-ii");
-    if(!Planets.serpulo.sectors.contains(function(sec){ return !sec.isCaptured(); })) unlock("global-domination");
+    if(serpuloPresetsCaptured()) unlock("global-domination");
     if(SectorPresets.origin.sector.isCaptured()) unlock("erekir-completion");
     if(SectorPresets.planetaryTerminal.sector.isCaptured()) unlock("serpulo-completion");
   }catch(initialError){ print("[Steam Achievements] Initial condition scan: " + initialError); }
+
+  function serpuloPresetsCaptured(){
+    try{
+      var presets = Vars.content.sectors();
+      var count = 0;
+      for(var i = 0; i < presets.size; i++){
+        var preset = presets.get(i);
+        if(preset.planet != Planets.serpulo) continue;
+        count++;
+        if(!preset.sector.isCaptured()) return false;
+      }
+      return count > 0;
+    }catch(error){ return false; }
+  }
+  function proxOf(building){
+    try{ return building.proximity(); }catch(error){ return building.proximity; }
+  }
+
+  // Everything the game already knows: research, captured sectors, maps, schematics, settings.
+  // Runs at game start and when a world loads, so progress made before the mod was installed counts too.
+  function retroScan(){
+    try{ checkResearch(); }catch(e1){}
+    try{
+      if(Items.titanium.unlocked()) unlock("material-i");
+      if(Items.thorium.unlocked()) unlock("material-ii");
+    }catch(e2){}
+    try{ if(serpuloPresetsCaptured()) unlock("global-domination"); }catch(e3){}
+    try{ if(SectorPresets.origin.sector.isCaptured()) unlock("erekir-completion"); }catch(e4){}
+    try{ if(SectorPresets.planetaryTerminal.sector.isCaptured()) unlock("serpulo-completion"); }catch(e5){}
+    try{
+      var controlled = Planets.serpulo.sectors.count(function(sec){ return sec.hasBase(); });
+      if(controlled > (stats().sectorsControlled || 0)){ stats().sectorsControlled = controlled; saveProgress(); }
+      if(controlled >= 10) unlock("small-empire");
+    }catch(e6){}
+    try{
+      var planetList = Vars.content.planets();
+      for(var pi = 0; pi < planetList.size; pi++){
+        var sectorList = planetList.get(pi).sectors;
+        for(var si = 0; si < sectorList.size; si++){
+          var sec = sectorList.get(si);
+          if(sec.hasBase() && sec.info != null && Number(sec.info.wave) >= 100){ unlock("tenacious"); }
+        }
+      }
+    }catch(e7){}
+    try{ if(Core.settings.getBool("pixelate", false)) unlock("classic-mode"); }catch(e8){}
+    try{ if(Vars.maps.customMaps().size >= 10) unlock("mapper"); }catch(e9){}
+    try{
+      var schematicCount = Vars.schematics.all().size;
+      if(schematicCount > (stats().schematics || 0)){ stats().schematics = schematicCount; saveProgress(); }
+      if(schematicCount >= 20) unlock("architect");
+      if(schematicCount >= 500) unlock("designer");
+    }catch(e10){}
+    try{ campaignStats(); }catch(e11){}
+    try{
+      if(isRouterLanguage()) unlock("hidden-87");
+      if(Vars.mods != null && Vars.mods.list().size > 0) unlock("modified");
+      if(!Vars.steam && Vars.maps.customMaps().size > 0) unlock("browser");
+    }catch(e12){}
+  }
+
+  // Buildings that already stand on the loaded campaign map.
+  function scanWorld(){
+    try{
+      if(!campaign() || Vars.player == null) return;
+      var team = Vars.player.team();
+      var known = builtBlockSet();
+      var names = {};
+      var changed = false;
+      var heresy = false, inefficiency = false;
+      Groups.build.each(function(b){
+        try{
+          if(b.team != team) return;
+          var n = String(b.block.name);
+          names[n] = true;
+          if(!known[n]){ known[n] = true; changed = true; }
+          if(n === "router" && !heresy){
+            var prox = proxOf(b);
+            if(prox != null && prox.contains(function(o){ return o.block == Blocks.router; })) heresy = true;
+          }
+          if(n === "water-extractor" && !inefficiency){
+            var linked = b.tile.getLinkedTiles(new Seq());
+            if(linked.contains(function(o){ return o.floor().liquidDrop == Liquids.water; })) inefficiency = true;
+          }
+        }catch(e){}
+      });
+      if(changed) saveProgress();
+      if(names["ground-factory"]) unlock("it-begins");
+      if(names["mend-projector"] || names["regen-projector"]) unlock("mending");
+      if(names["overdrive-projector"]) unlock("overdrive");
+      if(heresy) unlock("heresy");
+      if(inefficiency) unlock("inefficiency");
+      if(known["meltdown"] && known["spectre"] && known["foreshadow"]) unlock("invulnerable");
+      try{ if(allTransportBuiltOnMap(Vars.state.rules.sector.planet)) unlock("distribution"); }catch(e){}
+      if(changed){
+        if(allBlocksBuilt(Planets.serpulo)) unlock("serpulo-mastery");
+        if(allBlocksBuilt(Planets.erekir)) unlock("erekir-mastery");
+      }
+    }catch(error){ print("[Steam Achievements] World scan: " + error); }
+  }
+  saRetroAll = retroScan;
+  saWorldScan = scanWorld;
 
   safeEvent(typeof UnlockEvent !== "undefined" ? UnlockEvent : null, function(event){
     try{
@@ -1539,8 +1692,7 @@ function installNativeAchievementConditions(){
         var attackWins = addStat("attackWins", 1);
         if(attackWins >= 10) unlock("conqueror");
       }
-      if(sector.planet == Planets.serpulo &&
-        !sector.planet.sectors.contains(function(sec){ return !sec.hasBase(); })){
+      if(sector.planet == Planets.serpulo && serpuloPresetsCaptured()){
         unlock("global-domination");
       }
       if(sector.planet == Planets.erekir && sector.preset != null && sector.preset.isLastSector){
@@ -1615,9 +1767,8 @@ function installNativeAchievementConditions(){
     }catch(error){}
   }, "ClientChatEvent");
 
-  safeEvent(typeof TurnEvent !== "undefined" ? TurnEvent : null, function(){
+  function campaignStats(){
     try{
-      if(!campaign()) return;
       var production = 0, totalItems = 0;
       var planets = Vars.content.planets();
       for(var p = 0; p < planets.size; p++){
@@ -1642,6 +1793,9 @@ function installNativeAchievementConditions(){
       if(stats().maxProduction >= 50000) unlock("production-ii");
       if(stats().totalCampaignItems >= 10000000) unlock("stockpile");
     }catch(error){ print("[Steam Achievements] Campaign production scan: " + error); }
+  }
+  safeEvent(typeof TurnEvent !== "undefined" ? TurnEvent : null, function(){
+    if(campaign()) campaignStats();
   }, "TurnEventCampaignStats");
 
   // Periodic checks for achievements based on the live world state.
@@ -1933,6 +2087,13 @@ try{
 safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, function(){
   try{
     installEventHooks();
+    saLater(4, function(){ if(saRetroAll != null) saRetroAll(); });
+    safeEvent(SaWorldLoad, function(){
+      saLater(2, function(){
+        if(saWorldScan != null) saWorldScan();
+        if(saRetroAll != null) saRetroAll();
+      });
+    }, "RetroWorldLoad");
     saLater(2, function(){
       try{
         var trace = saReadTrace();
