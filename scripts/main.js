@@ -1881,8 +1881,18 @@ safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, funct
       try{
         var trace = saReadTrace();
         if(trace.length > 0 && trace.indexOf("ЗАКРЫТО") < 0){
+          // Show the report only if the game really crashed: a crash file newer than the last trace line.
+          var crashed = false;
+          try{
+            var traceTime = saTraceFile().lastModified();
+            var crashFolder = Vars.dataDirectory.child("crashes");
+            var crashFiles = crashFolder.exists() ? crashFolder.list() : [];
+            for(var cf = 0; cf < crashFiles.length; cf++){
+              if(crashFiles[cf].lastModified() >= traceTime - 2000) crashed = true;
+            }
+          }catch(crashCheckError){ crashed = false; }
           saClearTrace();
-          saShowReport(trace);
+          if(crashed) saShowReport(trace);
         }
       }catch(reportError){ writeDiagnosticLog("Crash report failed", reportError); }
     });
