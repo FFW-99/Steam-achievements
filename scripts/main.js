@@ -129,7 +129,7 @@ var ACHIEVEMENT_SPRITES = {
   "scrapper":"dagger", "purge":"eclipse", "conqueror":"core-shard",
   "champion":"poly", "blitz":"core-shard", "core-rain":"launch-pad",
   "tenacious":"wave", "researcher":"logic-processor", "overload":"shock-mine",
-  "deflection":"force-projector", "grave-mistake":"router", "create":"builder",
+  "deflection":"force-projector", "grave-mistake":"router", "create":"conveyor",
   "raze":"duo", "spectacular-disaster":"thorium-reactor", "mapper":"logic-display",
   "browser":"world-processor", "creator":"logic-display", "slayer":"dagger",
   "material-ii":"thorium", "material-i":"titanium", "kamikaze":"blast-compound",
@@ -139,7 +139,7 @@ var ACHIEVEMENT_SPRITES = {
   "heresy":"router", "lone-guardian":"core-shard", "incinerate":"pyratite",
   "efficiency":"water", "classic-mode":"logic-display", "scholar":"micro-processor",
   "head-start":"core-shard", "ignition":"impact-reactor", "endless-shipments":"mass-driver",
-  "it-begins":"ground-factory", "flock":"poly", "roboticist":"unit-factory",
+  "it-begins":"ground-factory", "flock":"poly", "roboticist":"air-factory",
   "escalation":"oct", "architect":"logic-display", "global-domination":"core-nucleus",
   "airlift":"oct", "ultimate-form":"oct", "production-i":"silicon-smelter",
   "production-ii":"surge-tower", "small-empire":"core-shard", "spiral":"router",
@@ -349,20 +349,23 @@ function showAchievementToast(item, preview){
     var content = new Table(saFill("1b2838"));
     content.left();
     content.margin(8);
-    saAddIcon(content, id, true, rare, 56, 0).top().padRight(8);
+    var tk = saK();
+    var toastIcon = saClamp(Math.round(saAvail() / 8), 34, 56);
+    var toastIconCell = rare ? saIconCell(toastIcon, true) : toastIcon;
+    saAddIcon(content, id, true, rare, toastIcon, 0).top().padRight(8);
 
     var texts = new Table();
     texts.left().top();
-    var textW = 210;
+    var textW = Math.max(100, Math.min(240, saAvail() - toastIconCell - 62));
     var capText = rare
       ? saText("Редкое достижение получено", "Рідкісне досягнення отримано", "Rare achievement unlocked")
       : saText("Достижение получено", "Досягнення отримано", "Achievement unlocked");
-    saLabel(texts, rare ? "[#ffd45e]" : "[#66c0f4]", capText, 0.7, textW, 0);
-    saLabel(texts, "[white]", achievementName(item), 0.9, textW, 2);
-    saLabel(texts, "[#8f98a0]", achievementDescription(item), 0.7, textW, 2);
+    var textsH = saLabel(texts, rare ? "[#ffd45e]" : "[#66c0f4]", capText, 0.7 * tk, textW, 0);
+    textsH += saLabel(texts, "[white]", achievementName(item), 0.9 * tk, textW, 2);
+    textsH += saLabel(texts, "[#8f98a0]", achievementDescription(item), 0.7 * tk, textW, 2);
     if(rate != null){
-      saLabel(texts, rare ? "[#ffd45e]" : "[#8fb9d6]", rate.toFixed(1) + "% " +
-        bundleText("sa.players-earned", "of players"), 0.65, textW, 3);
+      textsH += saLabel(texts, rare ? "[#ffd45e]" : "[#8fb9d6]", rate.toFixed(1) + "% " +
+        bundleText("sa.players-earned", "of players"), 0.65 * tk, textW, 3);
     }
     content.add(texts).width(textW).left().top();
 
@@ -371,9 +374,14 @@ function showAchievementToast(item, preview){
     var box = new Table();
     box.stack(saGlow("2a475e", false), framed);
 
-    var slot = activeAchievementToasts.length % 3;
+    // Stack above toasts that are still visible; start again from the bottom if the screen is full.
+    var toastH = Math.max(toastIconCell, textsH) + 22;
+    var offset = 0;
+    for(var q = 0; q < activeToastHeights.length; q++) offset += activeToastHeights[q] + 8;
+    try{ if(offset + toastH + 20 > Core.graphics.getHeight() / Scl.scl(1)) offset = 0; }catch(ignoredHeight){}
     activeAchievementToasts.push(overlay);
-    overlay.add(box).pad(10).padBottom(10 + slot * 150);
+    activeToastHeights.push(toastH);
+    overlay.add(box).pad(10).padBottom(10 + offset);
     Core.scene.add(overlay);
 
     box.color.a = 0;
@@ -385,7 +393,7 @@ function showAchievementToast(item, preview){
         Actions.run(run(function(){
           overlay.remove();
           var index = activeAchievementToasts.indexOf(overlay);
-          if(index >= 0) activeAchievementToasts.splice(index, 1);
+          if(index >= 0){ activeAchievementToasts.splice(index, 1); activeToastHeights.splice(index, 1); }
         }))
       )
     );
@@ -848,23 +856,38 @@ function saDateTime(id){
 }
 
 // ---- soft gold glow, text helpers, icon, row ----
+// Screen width in UI units (the same units the layout uses).
+function saAvail(){
+  try{ return Core.graphics.getWidth() / Scl.scl(1); }catch(error){ return 360; }
+}
+
+// Font factor and sizes that follow the screen: from keypad phones (~220 wide) to desktop windows.
+function saK(){ return Math.max(0.75, Math.min(1.15, saAvail() / 400)); }
+function saClamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+function saRarePad(size){ return Math.max(8, Math.round(size * 0.26)); }
+function saIconCell(size, rare){ return rare ? size + 4 + 2 * saRarePad(size) : size + 14; }
+
 var saGlowCache = null;
 function saGlowDrawable(){
   if(saGlowCache != null) return saGlowCache;
   var pixmap = null;
   try{
-    var n = 64;
+    var n = 96;
     pixmap = new Pixmap(n, n);
-    var pixel = new Color(1, 0.78, 0.24, 0);
-    var inner = 0.30;
+    var pixel = new Color(1, 0.74, 0.2, 0);
+    var inner = 0.33;
     for(var x = 0; x < n; x++){
       for(var y = 0; y < n; y++){
         var u = Math.abs((x + 0.5) / n - 0.5), v = Math.abs((y + 0.5) / n - 0.5);
-        var e = Math.max(u, v) * 0.7 + Math.sqrt(u * u + v * v) * 0.3;
-        var a = 0;
-        if(e <= inner) a = 0.9;
-        else if(e < 0.5){ var k = 1 - (e - inner) / (0.5 - inner); a = 0.9 * k * k; }
-        pixel.set(1, 0.78, 0.24, a);
+        var e = Math.max(u, v) * 0.55 + Math.sqrt(u * u + v * v) * 0.45;
+        var a = 0, g = 0.74;
+        if(e <= inner){ a = 1; g = 0.74; }
+        else if(e < 0.5){
+          var k = 1 - (e - inner) / (0.5 - inner);
+          a = Math.pow(k, 2.2);
+          g = 0.74 - 0.12 * (1 - k);
+        }
+        pixel.set(1, g, 0.2, a);
         pixmap.set(x, y, pixel);
       }
     }
@@ -885,27 +908,35 @@ function saGlow(color, pulse){
   glow.setColor(Color.valueOf(color));
   if(pulse){
     try{
-      glow.actions(Actions.forever(Actions.sequence(Actions.alpha(0.4, 1.3), Actions.alpha(1, 1.3))));
+      glow.actions(Actions.forever(Actions.sequence(Actions.alpha(0.3, 1.2), Actions.alpha(1, 1.2))));
     }catch(error){ writeDiagnosticLog("Glow animation failed", error); }
   }
   return glow;
 }
 
-// Icon with its frame. Rare achievements get a soft gold glow that pulses around the icon.
+// Icon with its frame. Rare achievements: pulsing soft gold glow and a gold border.
+// Total cell size: size + 14 (normal) or size + 32 (rare).
 function saAddIcon(table, id, done, rare, size, pad){
   var tile = new Table(saFill("11161d"));
-  if(saOptions.icons) tile.image(saIcon(id)).size(size - 12).color(done ? Color.white : Color.valueOf("5f6875"));
+  if(saOptions.icons){
+    var icon = tile.image(saIcon(id)).size(size - 8);
+    icon.color(done ? Color.white : Color.valueOf("aab4c0"));
+  }
   if(!rare) return table.add(tile).size(size).pad(pad);
-  var border = new Table(saFill("ffd45e"));
-  border.add(tile).size(size).pad(1.5);
+  var border = new Table(saFill("f7c948"));
+  border.add(tile).size(size).pad(2);
   var halo = new Table();
-  halo.add(border).pad(10);
-  return table.stack(saGlow("ffffff", true), halo).size(size + 23);
+  var rp = saRarePad(size);
+  halo.add(border).pad(rp);
+  var steady = new Image(saGlowDrawable());
+  steady.setColor(Color.valueOf("ffffff"));
+  steady.color.a = 0.45;
+  return table.stack(steady, saGlow("ffffff", true), halo).size(size + 4 + 2 * rp);
 }
 
-// Number of lines a text needs at the given width and font scale (conservative estimate).
+// Fallback estimate of the number of lines.
 function saLines(text, width, scale){
-  var perLine = Math.max(6, Math.floor(width / (9.5 * scale)));
+  var perLine = Math.max(6, Math.floor(width / (10.5 * scale)));
   var words = String(text).split(" ");
   var lines = 1, used = 0;
   for(var i = 0; i < words.length; i++){
@@ -917,10 +948,22 @@ function saLines(text, width, scale){
   return lines;
 }
 
-// Adds a small wrapped label with a FIXED height, so lines can never overlap. Returns the height used.
+// Real text height measured with a Label of the same width and font scale.
+function saMeasure(text, scale, width){
+  try{
+    var probe = new Label(String(text));
+    probe.setWrap(true);
+    probe.setFontScale(scale);
+    probe.setWidth(width);
+    var h = probe.getPrefHeight();
+    if(h > 0 && h < 3000) return Math.ceil(h) + 3;
+  }catch(error){}
+  return Math.ceil(saLines(text, width, scale) * 21 * scale + 3);
+}
+
+// Adds a small wrapped label with a FIXED measured height. Returns the height used (with the gap).
 function saLabel(table, color, text, scale, width, gap){
-  var lines = saLines(text, width, scale);
-  var h = Math.ceil(lines * 19 * scale + 3);
+  var h = saMeasure(text, scale, width);
   var cell = table.add(color + text + "[]").left().top().width(width).height(h).padTop(gap).wrap();
   try{
     cell.get().setFontScale(scale);
@@ -930,49 +973,54 @@ function saLabel(table, color, text, scale, width, gap){
   return h + gap;
 }
 
+// Row: icon with name and percent on top; description, progress and date below, full width.
 function saCard(list, item, width){
   var id = item[0];
   saLog("card " + id + " begin");
   var done = !!progress[id];
   var rate = achievementRarity(id);
   var rare = rate != null && rate <= 10;
-  var iconSize = 56;
-  var iconCell = iconSize + (rare ? 23 : 14);
-  var textWidth = Math.max(110, width - iconCell - 16 - 8 - 14);
+  var k = saK();
+  var iconSize = saClamp(Math.round(saAvail() / 7), 36, 60);
+  var iconCell = saIconCell(iconSize, rare);
+  var inner = Math.max(130, width - 16);
+  var topTextW = Math.max(80, inner - iconCell - 12);
 
   var row = new Table(saFill(done ? "223a52" : "1e2530"));
-  row.left();
+  row.left().top();
   row.margin(8);
-  saAddIcon(row, id, done, rare, iconSize, 7).top().padRight(8);
 
-  var info = new Table();
-  info.left().top();
-  var h = 0;
-  h += saLabel(info, done ? "[white]" : "[#c6d4df]", achievementName(item), 0.85, textWidth, 0);
-  h += saLabel(info, "[#8f98a0]", achievementDescription(item), 0.7, textWidth, 2);
+  var top = new Table();
+  top.left().top();
+  saAddIcon(top, id, done, rare, iconSize, 7).top().padRight(8);
+  var head = new Table();
+  head.left().top();
+  var headH = saLabel(head, done ? "[white]" : "[#c6d4df]", achievementName(item), 0.8 * k, topTextW, 0);
+  if(rate != null){
+    headH += saLabel(head, rare ? "[#ffd45e]" : "[#8fb9d6]",
+      rate.toFixed(1) + "% " + bundleText("sa.players-earned", "of players"), 0.62 * k, topTextW, 3);
+  }
+  top.add(head).width(topTextW).left().top();
+  var topH = Math.max(iconCell, headH);
+  row.add(top).left().top().width(inner).height(topH).row();
+
+  var h = topH;
+  h += saLabel(row, "[#8f98a0]", achievementDescription(item), 0.65 * k, inner, 4);
 
   var counter = achievementProgressText(id);
   if(!done && counter != null){
     var parts = counter.split(" / ");
     var current = Number(parts[0].split(",").join(""));
     var target = Number(parts[1].split(",").join(""));
-    saBar(info, current / target, Math.min(textWidth, 260), 6);
+    saBar(row, current / target, Math.min(inner, 280), saClamp(Math.round(6 * k), 4, 8));
     h += 10;
-    h += saLabel(info, "[#8f98a0]", counter, 0.65, textWidth, 1);
-  }
-
-  // Percent of players and unlock date go at the bottom.
-  if(rate != null){
-    h += saLabel(info, rare ? "[#ffd45e]" : "[#8fb9d6]",
-      rate.toFixed(1) + "% " + bundleText("sa.players-earned", "of players"), 0.65, textWidth, 4);
+    h += saLabel(row, "[#8f98a0]", counter, 0.6 * k, inner, 1);
   }
   if(done){
-    h += saLabel(info, "[#66c0f4]", bundleText("sa.status-unlocked", "UNLOCKED") + "  " + saDateTime(id), 0.65, textWidth, 1);
+    h += saLabel(row, "[#66c0f4]", bundleText("sa.status-unlocked", "UNLOCKED") + "  " + saDateTime(id), 0.6 * k, inner, 3);
   }
 
-  row.add(info).width(textWidth).left().top();
-  var rowH = Math.max(iconCell + 14, h + 14) + 16;
-  list.add(row).size(width, rowH).padBottom(6).row();
+  list.add(row).size(width, h + 16 + 4).padBottom(6).row();
   saLog("card " + id + " end");
 }
 
@@ -1009,7 +1057,11 @@ function openAchievementsSteam(){
   saStep("окно: старт");
   var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
   // Whole screen width, minus the dialog's own margins.
-  var width = Math.max(260, Core.graphics.getWidth() / Scl.scl(1) - 40);
+  var avail = saAvail();
+  var width = saClamp(avail - (avail < 400 ? 40 : 60), 150, 980);
+  var kk = saK();
+  var tabH = avail < 400 ? 36 : 44;
+  var trophySize = saClamp(Math.round(avail / 6), 36, 64);
   var filter = "all";
   var query = "";
   var total = ACHIEVEMENTS.length;
@@ -1030,13 +1082,13 @@ function openAchievementsSteam(){
     var header = new Table(saFill("171a21"));
     header.left();
     header.margin(10);
-    header.image(achievementTrophyIcon()).size(64).padRight(14);
+    header.image(achievementTrophyIcon()).size(trophySize).padRight(10);
     var title = new Table();
     title.left();
     title.add("[white]Mindustry[]").left().row();
     title.add("[#c6d4df]" + unlocked + " / " + total + " (" + Math.floor(unlocked * 100 / total) + "%) " +
       bundleText("sa.unlocked", "unlocked") + "[]").left().row();
-    saBar(title, unlocked / total, Math.max(120, width - 120), 8);
+    saBar(title, unlocked / total, Math.max(70, width - trophySize - 60), 8);
     header.add(title).left().growX();
     page.add(header).width(width - 16).padBottom(6).row();
   });
@@ -1052,7 +1104,7 @@ function openAchievementsSteam(){
           filter = key;
           saLimit = SA_PORTION;
           saRenderList(list, filter, query, width - 16);
-        }).group(group).checked(key === filter).size((width - 16) / 3, 44);
+        }).group(group).checked(key === filter).size((width - 16) / 3, tabH);
       })(keys[i], names[i]);
     }
     page.add(tabs).width(width - 16).row();
@@ -1082,12 +1134,15 @@ function openAchievementsSteam(){
 
   part("buttons", function(){
     dialog.addCloseButton();
-    dialog.buttons.button(saText("Пример (редкое)", "Приклад (рідкісне)", "Preview (rare)"), Icon.play, function(){
+    var narrow = avail < 520;
+    var bw = saClamp(Math.floor((avail - 40) / 3), 70, 230);
+    var bh = narrow ? 52 : 64;
+    dialog.buttons.button(narrow ? saText("Пример ★", "Приклад ★", "Demo ★") : saText("Пример (редкое)", "Приклад (рідкісне)", "Preview (rare)"), Icon.play, function(){
       showAchievementToast(findAchievement("lethal-payload"), true);
-    }).size(230, 64);
-    dialog.buttons.button(saText("Пример (обычное)", "Приклад (звичайне)", "Preview (common)"), Icon.play, function(){
+    }).size(bw, bh);
+    dialog.buttons.button(narrow ? saText("Пример", "Приклад", "Demo") : saText("Пример (обычное)", "Приклад (звичайне)", "Preview (common)"), Icon.play, function(){
       showAchievementToast(findAchievement("scrapper"), true);
-    }).size(230, 64);
+    }).size(bw, bh);
   });
 
   dialog.hidden(run(function(){ saStep("ЗАКРЫТО"); }));
@@ -1201,6 +1256,7 @@ function safeEvent(eventType, handler, name){
 }
 
 var activeAchievementToasts = [];
+var activeToastHeights = [];
 
 
 function installNativeAchievementConditions(){
