@@ -306,6 +306,9 @@ function saNonSteamText(id){
   return table.en;
 }
 
+SA_NON_STEAM.router87n = {en:"Router Language", ru:"Язык маршрутизатора", uk:"Мова маршрутизатора", be:"Мова маршрутызатара", pl:"Język routera", de:"Router-Sprache", fr:"Langue routeur", es:"Idioma enrutador", it:"Lingua router", pt:"Idioma roteador", cs:"Jazyk routeru", tr:"Yönlendirici Dili"};
+SA_NON_STEAM.router87d = {en:"Select the Router language.", ru:"Выберите язык маршрутизатора.", uk:"Оберіть мову маршрутизатора.", be:"Абярыце мову маршрутызатара.", pl:"Wybierz język routera.", de:"Wähle die Router-Sprache.", fr:"Choisissez la langue routeur.", es:"Selecciona el idioma enrutador.", it:"Seleziona la lingua router.", pt:"Selecione o idioma roteador.", cs:"Vyberte jazyk routeru.", tr:"Yönlendirici dilini seçin."};
+
 function achievementDescription(item){
   if(isRouterLanguage()) return routerize(item[2]);
   if(!Vars.steam && (item[0] === "browser" || item[0] === "creator")) return saNonSteamText(item[0]);
@@ -1113,7 +1116,7 @@ function saCard(list, item, width){
   var baseName = achievementName(item);
   var fullDesc = achievementDescription(item);
   var placeholder = item[3] && baseName === hiddenWord;
-  if(placeholder && done){ baseName = item[1]; fullDesc = item[2]; }
+  if(placeholder && done){ baseName = saNonSteamText("router87n"); fullDesc = saNonSteamText("router87d"); }
   var fullName = (item[3] && !(placeholder && !done) ? hiddenWord + ": " : "") + baseName;
   var col = new Table();
   col.left().top();
@@ -2295,6 +2298,4 @@ safeEvent(typeof ClientLoadEvent !== "undefined" ? ClientLoadEvent : null, funct
     writeDiagnosticLog("Mod loaded; achievements=" + ACHIEVEMENTS.length, null);
     print("[Steam Achievements] Loaded " + ACHIEVEMENTS.length + " entries.");
   }catch(error){
-    print("[Steam Achievements] Initialization error: " + error);
-  }
-}, "ClientLoadEvent");
+    print("[Steam Ac
