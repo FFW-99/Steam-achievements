@@ -1058,7 +1058,7 @@ function saLabel(table, color, text, scale, width, gap, maxLines){
   return lines.length * lh + gap;
 }
 
-// Row: icon with name and percent on top; description, progress and date below, full width.
+// Steam layout: icon on the left; on the right name, description, progress, percent and date.
 function saCard(list, item, width){
   var id = item[0];
   saLog("card " + id + " begin");
@@ -1069,31 +1069,19 @@ function saCard(list, item, width){
   var iconSize = saClamp(Math.round(saAvail() / 9), 30, 56);
   var iconCell = saIconCell(iconSize, rare);
   var inner = Math.max(120, width - 12);
-  var topTextW = Math.max(70, inner - iconCell - 10);
+  var textW = Math.max(80, inner - iconCell - 10);
 
   var row = new Table(saFill(done ? "223a52" : "1e2530"));
   row.left().top();
   row.margin(6);
 
-  var top = new Table();
-  top.left().top();
-  saAddIcon(top, id, done, rare, iconSize, 7).top().padRight(6);
-  var head = new Table();
-  head.left().top();
   var fullName = (item[3] ? saText("Скрытое: ", "Приховане: ", "Hidden: ") : "") + achievementName(item);
-  var headH = saLabel(head, done ? "[white]" : "[#c6d4df]", fullName, 0.72 * k, topTextW, 0, 2);
-  var nameCut = saLastCut;
-  if(rate != null){
-    headH += saLabel(head, rare ? "[#ffd45e]" : "[#8fb9d6]",
-      rate.toFixed(1) + "% " + bundleText("sa.players-earned", "of players"), 0.55 * k, topTextW, 3, 2);
-  }
-  top.add(head).width(topTextW).left().top();
-  var topH = Math.max(iconCell, headH);
-  row.add(top).left().top().width(inner).height(topH).row();
-
-  var h = topH;
   var fullDesc = achievementDescription(item);
-  h += saLabel(row, "[#c3ccd6]", fullDesc, 0.6 * k, inner, 4, 4);
+  var col = new Table();
+  col.left().top();
+  var h = saLabel(col, done ? "[white]" : "[#e1e8ef]", fullName, 0.85 * k, textW, 0, 2);
+  var nameCut = saLastCut;
+  h += saLabel(col, "[#c3ccd6]", fullDesc, 0.7 * k, textW, 3, 4);
   var descCut = saLastCut;
 
   var counter = achievementProgressText(id);
@@ -1101,13 +1089,20 @@ function saCard(list, item, width){
     var parts = counter.split(" / ");
     var current = Number(parts[0].split(",").join(""));
     var target = Number(parts[1].split(",").join(""));
-    saBar(row, current / target, Math.min(inner, 280), saClamp(Math.round(6 * k), 4, 7));
+    saBar(col, current / target, Math.min(textW, 280), saClamp(Math.round(6 * k), 4, 8));
     h += 10;
-    h += saLabel(row, "[#8f98a0]", counter, 0.55 * k, inner, 1, 1);
+    h += saLabel(col, "[#9aa4af]", counter, 0.62 * k, textW, 1, 1);
+  }
+  if(rate != null){
+    h += saLabel(col, rare ? "[#ffd45e]" : "[#8fb9d6]",
+      rate.toFixed(1) + "% " + bundleText("sa.players-earned", "of players"), 0.62 * k, textW, 4, 2);
   }
   if(done){
-    h += saLabel(row, "[#66c0f4]", bundleText("sa.status-unlocked", "UNLOCKED") + "  " + saDateTime(id), 0.55 * k, inner, 3, 2);
+    h += saLabel(col, "[#66c0f4]", bundleText("sa.status-unlocked", "UNLOCKED") + "  " + saDateTime(id), 0.62 * k, textW, 2, 2);
   }
+
+  saAddIcon(row, id, done, rare, iconSize, 7).top().padRight(6);
+  row.add(col).width(textW).left().top();
 
   // A cut text can be read in full by tapping the row.
   if(nameCut || descCut){
@@ -1119,7 +1114,7 @@ function saCard(list, item, width){
     }catch(tapError){}
   }
 
-  list.add(row).size(width, h + 12 + 6).padBottom(4).row();
+  list.add(row).size(width, Math.max(iconCell + 14, h) + 12 + 6).padBottom(4).row();
   saLog("card " + id + " end");
 }
 
@@ -1175,8 +1170,7 @@ function saTrophyName(){
   var percent = countUnlocked() * 100 / ACHIEVEMENTS.length;
   if(percent >= 75) return saText("Золотой кубок", "Золотий кубок", "Gold trophy");
   if(percent >= 50) return saText("Серебряный кубок", "Срібний кубок", "Silver trophy");
-  if(percent >= 25) return saText("Медный кубок", "Мідний кубок", "Copper trophy");
-  return "";
+  return saText("Медный кубок", "Мідний кубок", "Copper trophy");
 }
 
 function openAchievementsSteam(){
@@ -1226,6 +1220,7 @@ function openAchievementsSteam(){
         bundleText("sa.unlocked", "unlocked") + (cup.length > 0 ? "  [#ffd45e]" + cup + "[]" : "") + "[]").left().get().setFontScale(0.65 * kk);
       title.row();
       saBar(title, unlocked / total, Math.max(70, inner - trophySize - 50), 8);
+      saTrophyRow(title, saClamp(Math.round(trophySize * 0.55), 18, 30));
       header.add(title).left().growX();
       page.add(header).width(inner).padBottom(6).row();
     });
@@ -1337,26 +1332,65 @@ var achievementsButtonRegistered = false;
 var achievementsTrophyDrawable = null;
 var achievementsTrophyColor = null;
 
-// Grey below 25%, copper from 25%, silver from 50%, gold from 75%.
+// Copper from 0%, silver from 50%, gold from 75%.
 function trophyColor(){
   var percent = countUnlocked() * 100 / ACHIEVEMENTS.length;
-  return percent >= 75 ? "ffd45e" : percent >= 50 ? "d5dde6" : percent >= 25 ? "c9874b" : "82909e";
+  return percent >= 75 ? "ffd45e" : percent >= 50 ? "d5dde6" : "c9874b";
 }
 
+// Pixel cup with outline and light/shadow, 32x32.
 function trophyRegion(hex){
   var pixmap = new Pixmap(32, 32);
-  var color = Color.valueOf(hex);
+  var base = Color.valueOf(hex);
+  var light = base.cpy().lerp(Color.white, 0.45);
+  var dark = base.cpy().lerp(Color.black, 0.35);
+  var edge = Color.valueOf("14181f");
   var shapes = [[9,5,14,3],[10,8,12,4],[11,12,10,4],[13,16,6,3],[4,7,5,3],[4,10,3,5],[7,13,3,3],
     [23,7,5,3],[25,10,3,5],[22,13,3,3],[14,19,4,5],[11,24,10,3],[8,27,16,3]];
+  var mask = [];
+  for(var mx = 0; mx < 32; mx++){ mask.push([]); for(var my = 0; my < 32; my++) mask[mx].push(false); }
   for(var i = 0; i < shapes.length; i++){
     var r = shapes[i];
-    for(var x = r[0]; x < r[0] + r[2]; x++){
-      for(var y = r[1]; y < r[1] + r[3]; y++) pixmap.set(x, y, color);
+    for(var x = r[0]; x < r[0] + r[2]; x++) for(var y = r[1]; y < r[1] + r[3]; y++) mask[x][y] = true;
+  }
+  for(var px = 0; px < 32; px++){
+    for(var py = 0; py < 32; py++){
+      if(mask[px][py]){
+        var c = base;
+        if(px >= 10 && px <= 12 && py >= 6 && py <= 15) c = light;
+        else if(px >= 19 && px <= 22 && py >= 6 && py <= 15) c = dark;
+        else if(py >= 28) c = dark;
+        pixmap.set(px, py, c);
+      }
     }
   }
-  var region = new TextureRegion(new Texture(pixmap));
+  for(var ox = 0; ox < 32; ox++){
+    for(var oy = 0; oy < 32; oy++){
+      if(mask[ox][oy]) continue;
+      var near = (ox > 0 && mask[ox - 1][oy]) || (ox < 31 && mask[ox + 1][oy]) || (oy > 0 && mask[ox][oy - 1]) || (oy < 31 && mask[ox][oy + 1]);
+      if(near) pixmap.set(ox, oy, edge);
+    }
+  }
+  var texture = new Texture(pixmap);
+  var region = new TextureRegion(texture);
   pixmap.dispose();
   return region;
+}
+
+// Row of the three cups with their thresholds; reached ones are lit.
+function saTrophyRow(parent, size){
+  var percent = countUnlocked() * 100 / ACHIEVEMENTS.length;
+  var tiers = [["c9874b", 0], ["d5dde6", 50], ["ffd45e", 75]];
+  var row = new Table();
+  row.left();
+  for(var i = 0; i < tiers.length; i++){
+    var reached = percent >= tiers[i][1];
+    var img = row.image(trophyRegion(tiers[i][0])).size(size);
+    img.color(new Color(1, 1, 1, reached ? 1 : 0.28));
+    var label = row.add((reached ? "[white]" : "[#6b7480]") + tiers[i][1] + "%[]").padLeft(2).padRight(10);
+    try{ label.get().setFontScale(0.55 * saK()); }catch(error){}
+  }
+  parent.add(row).left().padTop(4).row();
 }
 
 function achievementTrophyIcon(){
