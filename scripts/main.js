@@ -1109,8 +1109,12 @@ function saCard(list, item, width){
   row.left().top();
   row.margin(6);
 
-  var fullName = (item[3] ? bundleText("sa.hidden", "Hidden achievement") + ": " : "") + achievementName(item);
+  var hiddenWord = bundleText("sa.hidden", "Hidden achievement");
+  var baseName = achievementName(item);
   var fullDesc = achievementDescription(item);
+  var placeholder = item[3] && baseName === hiddenWord;
+  if(placeholder && done){ baseName = item[1]; fullDesc = item[2]; }
+  var fullName = (item[3] && !(placeholder && !done) ? hiddenWord + ": " : "") + baseName;
   var col = new Table();
   col.left().top();
   var h = saLabel(col, done ? "[white]" : "[#e1e8ef]", fullName, 0.85 * k, textW, 0, 2);
@@ -1228,6 +1232,8 @@ function openAchievementsSteam(){
   var holder = new Table();
   var paneRef = null;
   var built = false;
+  var watching = false;
+  var builtWidth = 0;
 
   function part(name, fn){
     saLog("part " + name);
@@ -1247,13 +1253,12 @@ function openAchievementsSteam(){
       header.image(achievementTrophyIcon()).size(trophySize).padRight(10);
       var title = new Table();
       title.left();
-      title.add("[white]" + bundleText("sa.header", "MINDUSTRY / ACHIEVEMENTS").split("  ").join(" ") + "[]").left().get().setFontScale(0.8 * kk);
+      title.add("[white]" + bundleText("sa.header", "MINDUSTRY / ACHIEVEMENTS").split("/").join(" ").split("  ").join(" ") + "[]").left().get().setFontScale(0.8 * kk);
       title.row();
       title.add("[#c6d4df]" + unlocked + " / " + total + " (" + Math.floor(unlocked * 100 / total) + "%) " +
         bundleText("sa.unlocked", "unlocked") + "[]").left().get().setFontScale(0.65 * kk);
       title.row();
       saBar(title, unlocked / total, Math.max(70, inner - trophySize - 50), 8);
-      saTrophyRow(title, saClamp(Math.round(trophySize * 0.55), 18, 30));
       header.add(title).left().growX();
       page.add(header).width(inner).padBottom(6).row();
     });
@@ -1286,7 +1291,7 @@ function openAchievementsSteam(){
 
     part("list", function(){
       page.add(list).width(inner).top().row();
-      list.update(run(function(){ saListWatch(); }));
+      if(!watching){ watching = true; list.update(run(function(){ saListWatch(); })); }
       saListReset(list, filter, query, inner, paneRef);
     });
 
@@ -1294,18 +1299,23 @@ function openAchievementsSteam(){
     holder.add(page).width(width).top();
   }
 
-  function tryBuild(attempt){
-    if(built) return;
+  function targetWidth(){
     var w = 0;
-    try{ w = paneRef.getWidth(); }catch(e1){}
-    if(!(w > 120)){ try{ w = dialog.cont.getWidth(); }catch(e2){} }
-    if(!(w > 120)){
-      if(attempt < 6){ saLater(0.1, function(){ tryBuild(attempt + 1); }); return; }
-      w = avail - 60;
-    }
-    built = true;
-    saLog("pane width " + w);
-    buildPage(Math.max(150, w - 26));
+    try{ w = dialog.getWidth(); }catch(e1){}
+    if(!(w > 120)) return 0;
+    try{
+      var ins = Core.graphics.getSafeInsets();
+      if(ins != null && ins.length >= 2) w -= (ins[0] + ins[1]) / Scl.scl(1);
+    }catch(e2){}
+    return Math.max(150, w - 40);
+  }
+
+  function rebuild(w){
+    builtWidth = w;
+    page.clearChildren();
+    list.clearChildren();
+    saListState = null;
+    buildPage(w);
   }
 
   part("scroll pane", function(){
@@ -1323,7 +1333,12 @@ function openAchievementsSteam(){
   dialog.hidden(run(function(){ saStep("ЗАКРЫТО"); saListState = null; }));
   saLog("calling dialog.show()");
   dialog.show();
-  saLater(0.1, function(){ tryBuild(0); });
+  built = true;
+  rebuild(Math.max(150, avail - 120));
+  saLater(0.12, function(){
+    var w = targetWidth();
+    if(w > 0 && Math.abs(w - builtWidth) > 12) rebuild(w);
+  });
   saLog("window shown");
 }
 
