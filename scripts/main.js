@@ -269,10 +269,46 @@ function achievementName(item){
   if(isRouterLanguage()) return routerize(item[1]);
   return bundleText("sa.achievement." + item[0] + ".name", item[1]);
 }
+// Descriptions of the two map achievements without Steam, in every language of the mod.
+var SA_NON_STEAM = {
+  browser: {en:"Import a custom map.", ru:"Импортируйте свою карту.", uk:"Імпортуйте власну карту.", be:"Імпартуйце ўласную карту.",
+    bg:"Импортирайте собствена карта.", ca:"Importa un mapa personalitzat.", cs:"Importujte vlastní mapu.", da:"Importér et brugerdefineret kort.",
+    de:"Importiere eine eigene Karte.", es:"Importa un mapa personalizado.", et:"Impordi oma kaart.", eu:"Inportatu mapa pertsonalizatu bat.",
+    fi:"Tuo oma kartta.", fil:"Mag-import ng custom na mapa.", fr:"Importez une carte personnalisée.", hu:"Importálj egy egyéni pályát.",
+    id:"Impor peta kustom.", it:"Importa una mappa personalizzata.", ja:"カスタムマップをインポートする。", ko:"사용자 지정 맵을 가져오세요.",
+    lt:"Importuokite savo žemėlapį.", nl:"Importeer een eigen kaart.", pl:"Zaimportuj własną mapę.", pt:"Importe um mapa personalizado.",
+    ro:"Importă o hartă personalizată.", sr:"Увезите прилагођену мапу.", sv:"Importera en egen karta.", th:"นำเข้าแผนที่ที่กำหนดเอง",
+    tk:"Özüňiziň kartaňyzy import ediň.", tr:"Özel bir harita içe aktar.", vi:"Nhập một bản đồ tùy chỉnh.", zh_CN:"导入自定义地图。", zh_TW:"匯入自訂地圖。"},
+  creator: {en:"Make a map in the editor.", ru:"Создайте карту в редакторе.", uk:"Створіть карту в редакторі.", be:"Стварыце карту ў рэдактары.",
+    bg:"Направете карта в редактора.", ca:"Crea un mapa a l'editor.", cs:"Vytvořte mapu v editoru.", da:"Lav et kort i editoren.",
+    de:"Erstelle eine Karte im Editor.", es:"Crea un mapa en el editor.", et:"Loo kaart redaktoris.", eu:"Sortu mapa bat editorean.",
+    fi:"Tee kartta editorissa.", fil:"Gumawa ng mapa sa editor.", fr:"Créez une carte dans l'éditeur.", hu:"Készíts pályát a szerkesztőben.",
+    id:"Buat peta di editor.", it:"Crea una mappa nell'editor.", ja:"エディターでマップを作成する。", ko:"에디터에서 맵을 만드세요.",
+    lt:"Sukurkite žemėlapį redaktoriuje.", nl:"Maak een kaart in de editor.", pl:"Stwórz mapę w edytorze.", pt:"Crie um mapa no editor.",
+    ro:"Creează o hartă în editor.", sr:"Направите мапу у уређивачу.", sv:"Skapa en karta i redigeraren.", th:"สร้างแผนที่ในโปรแกรมแก้ไข",
+    tk:"Redaktorda karta dörediň.", tr:"Düzenleyicide bir harita yap.", vi:"Tạo một bản đồ trong trình chỉnh sửa.", zh_CN:"在编辑器中制作地图。", zh_TW:"在編輯器中製作地圖。"}
+};
+function saNonSteamText(id){
+  var table = SA_NON_STEAM[id];
+  var tries = [];
+  try{
+    var locale = Core.bundle.getLocale();
+    var full = String(locale.toString());
+    var lang = String(locale.getLanguage());
+    if(lang === "in") lang = "id";
+    if(lang === "nb" || lang === "no") lang = "da";
+    tries = [full, lang];
+  }catch(error){}
+  tries.push("en");
+  for(var i = 0; i < tries.length; i++){
+    if(table[tries[i]] != null) return table[tries[i]];
+  }
+  return table.en;
+}
+
 function achievementDescription(item){
   if(isRouterLanguage()) return routerize(item[2]);
-  if(!Vars.steam && item[0] === "browser") return saText("Импортируйте свою карту.", "Імпортуйте власну карту.", "Import a custom map.");
-  if(!Vars.steam && item[0] === "creator") return saText("Создайте карту в редакторе.", "Створіть карту в редакторі.", "Make a map in the editor.");
+  if(!Vars.steam && (item[0] === "browser" || item[0] === "creator")) return saNonSteamText(item[0]);
   return bundleText("sa.achievement." + item[0] + ".description", item[2]);
 }
 
@@ -351,9 +387,7 @@ function saBuildToast(item, simple){
   var textW = Math.max(90, Math.min(230, avail - toastIconCell - 60));
   var texts = new Table();
   texts.left().top();
-  var capText = rare
-    ? saText("Редкое достижение получено", "Рідкісне досягнення отримано", "Rare achievement unlocked")
-    : saText("Достижение получено", "Досягнення отримано", "Achievement unlocked");
+  var capText = bundleText("sa.toast", "Achievement unlocked");
   var textsH = saLabel(texts, rare ? "[#ffd45e]" : "[#66c0f4]", capText, 0.55 * tk, textW, 0, 2);
   textsH += saLabel(texts, "[white]", achievementName(item), 0.75 * tk, textW, 2, 2);
   textsH += saLabel(texts, "[#b4bfca]", achievementDescription(item), 0.58 * tk, textW, 2, 3);
@@ -830,7 +864,7 @@ function saShowReport(trace){
   var dialog = new BaseDialog("LOG");
   dialog.cont.pane(function(p){ p.add(report).width(560).wrap().left(); }).grow();
   dialog.addCloseButton();
-  dialog.buttons.button(saText("Скопировать", "Скопіювати", "Copy"), Icon.copy, function(){
+  dialog.buttons.button(bundleText("sa.copy-error-action", "COPY"), Icon.copy, function(){
     Core.app.setClipboardText(report);
   }).size(210, 64);
   dialog.show();
@@ -1075,7 +1109,7 @@ function saCard(list, item, width){
   row.left().top();
   row.margin(6);
 
-  var fullName = (item[3] ? saText("Скрытое: ", "Приховане: ", "Hidden: ") : "") + achievementName(item);
+  var fullName = (item[3] ? bundleText("sa.hidden", "Hidden achievement") + ": " : "") + achievementName(item);
   var fullDesc = achievementDescription(item);
   var col = new Table();
   col.left().top();
@@ -1213,11 +1247,10 @@ function openAchievementsSteam(){
       header.image(achievementTrophyIcon()).size(trophySize).padRight(10);
       var title = new Table();
       title.left();
-      title.add("[white]Mindustry[]").left().get().setFontScale(0.8 * kk);
+      title.add("[white]" + bundleText("sa.header", "MINDUSTRY / ACHIEVEMENTS").split("  ").join(" ") + "[]").left().get().setFontScale(0.8 * kk);
       title.row();
-      var cup = saTrophyName();
       title.add("[#c6d4df]" + unlocked + " / " + total + " (" + Math.floor(unlocked * 100 / total) + "%) " +
-        bundleText("sa.unlocked", "unlocked") + (cup.length > 0 ? "  [#ffd45e]" + cup + "[]" : "") + "[]").left().get().setFontScale(0.65 * kk);
+        bundleText("sa.unlocked", "unlocked") + "[]").left().get().setFontScale(0.65 * kk);
       title.row();
       saBar(title, unlocked / total, Math.max(70, inner - trophySize - 50), 8);
       saTrophyRow(title, saClamp(Math.round(trophySize * 0.55), 18, 30));
@@ -1285,15 +1318,6 @@ function openAchievementsSteam(){
 
   part("buttons", function(){
     dialog.addCloseButton();
-    var narrow = avail < 520;
-    var bw = saClamp(Math.floor((avail - 40) / 3), 70, 230);
-    var bh = narrow ? 44 : 52;
-    dialog.buttons.button(narrow ? saText("Пример ★", "Приклад ★", "Demo ★") : saText("Пример (редкое)", "Приклад (рідкісне)", "Preview (rare)"), Icon.play, function(){
-      showAchievementToast(findAchievement("lethal-payload"), true);
-    }).size(bw, bh);
-    dialog.buttons.button(narrow ? saText("Пример", "Приклад", "Demo") : saText("Пример (обычное)", "Приклад (звичайне)", "Preview (common)"), Icon.play, function(){
-      showAchievementToast(findAchievement("scrapper"), true);
-    }).size(bw, bh);
   });
 
   dialog.hidden(run(function(){ saStep("ЗАКРЫТО"); saListState = null; }));
@@ -1385,10 +1409,8 @@ function saTrophyRow(parent, size){
   row.left();
   for(var i = 0; i < tiers.length; i++){
     var reached = percent >= tiers[i][1];
-    var img = row.image(trophyRegion(tiers[i][0])).size(size);
+    var img = row.image(trophyRegion(tiers[i][0])).size(size).padRight(8);
     img.color(new Color(1, 1, 1, reached ? 1 : 0.28));
-    var label = row.add((reached ? "[white]" : "[#6b7480]") + tiers[i][1] + "%[]").padLeft(2).padRight(10);
-    try{ label.get().setFontScale(0.55 * saK()); }catch(error){}
   }
   parent.add(row).left().padTop(4).row();
 }
@@ -2221,7 +2243,6 @@ function installInGameTestToastButton(){
 try{
   Events.run(Trigger.update, function(){
     addMainMenuButton();
-    installInGameTestToastButton();
   });
 }catch(error){
   print("[Steam Achievements] Could not schedule UI buttons: " + error);
