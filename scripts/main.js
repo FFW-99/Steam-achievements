@@ -891,7 +891,7 @@ function saAvail(){
 }
 
 // Font factor and sizes that follow the screen: from keypad phones (~220 wide) to desktop windows.
-function saK(){ return Math.max(0.75, Math.min(1.1, saAvail() / 420)); }
+function saK(){ return Math.max(0.75, Math.min(1.4, saAvail() / 450)); }
 function saClamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
 function saRarePad(size){ return Math.max(8, Math.round(size * 0.26)); }
 function saIconCell(size, rare){ return rare ? size + 4 + 2 * saRarePad(size) : size + 14; }
@@ -945,10 +945,29 @@ function saGlow(color, pulse){
 
 // Icon with its frame. Rare achievements: pulsing soft gold glow and a gold border.
 // Total cell size: size + 14 (normal) or size + 32 (rare).
+var saQuestionCache = null;
+function saQuestionRegion(){
+  if(saQuestionCache != null) return saQuestionCache;
+  var pixmap = new Pixmap(32, 32);
+  var white = Color.white;
+  var shapes = [[10,3,12,4],[7,7,5,5],[20,7,5,5],[20,12,5,4],[17,16,5,3],[14,19,5,4],[13,23,6,3],[13,28,6,4]];
+  for(var i = 0; i < shapes.length; i++){
+    var r = shapes[i];
+    for(var x = r[0]; x < r[0] + r[2]; x++){
+      for(var y = r[1]; y < r[1] + r[3]; y++) pixmap.set(x, y, white);
+    }
+  }
+  saQuestionCache = new TextureRegion(new Texture(pixmap));
+  pixmap.dispose();
+  return saQuestionCache;
+}
+
 function saAddIcon(table, id, done, rare, size, pad){
   var tile = new Table(saFill("11161d"));
   if(saOptions.icons){
-    var icon = tile.image(saIcon(id)).size(size - 8);
+    var found = findAchievement(id);
+    var hiddenLocked = found != null && found[3] && !done;
+    var icon = tile.image(hiddenLocked ? saQuestionRegion() : saIcon(id)).size(size - 8);
     icon.color(done ? Color.white : Color.valueOf("aab4c0"));
   }
   if(!rare) return table.add(tile).size(size).pad(pad);
@@ -976,7 +995,10 @@ function saTextWidth(text, scale){
     var probe = saProbeLabel(scale);
     probe.setText(String(text));
     var w = probe.getPrefWidth();
-    if(w >= 0 && w < 20000) return w;
+    var guess = String(text).length * 8 * scale;
+    // A measurement far below a sane minimum is wrong: use the estimate, so text is never wider than its cell.
+    if(w >= guess * 0.6 && w < 20000) return w;
+    return Math.max(w, String(text).length * 10 * scale);
   }catch(error){}
   return String(text).length * 10 * scale;
 }
@@ -991,7 +1013,8 @@ function saLineHeight(scale){
 }
 var saLastCut = false;
 // Splits text into lines that fit the width; more than maxLines are cut with "...".
-function saWrapLines(text, scale, width, maxLines){
+function saWrapLines(text, scale, cellWidth, maxLines){
+  var width = cellWidth * 0.92;
   var words = String(text).split(" ");
   var lines = [], line = "";
   for(var i = 0; i < words.length; i++){
@@ -1043,7 +1066,7 @@ function saCard(list, item, width){
   var rate = achievementRarity(id);
   var rare = rate != null && rate <= 10;
   var k = saK();
-  var iconSize = saClamp(Math.round(saAvail() / 9), 30, 46);
+  var iconSize = saClamp(Math.round(saAvail() / 9), 30, 56);
   var iconCell = saIconCell(iconSize, rare);
   var inner = Math.max(120, width - 12);
   var topTextW = Math.max(70, inner - iconCell - 10);
@@ -1057,7 +1080,7 @@ function saCard(list, item, width){
   saAddIcon(top, id, done, rare, iconSize, 7).top().padRight(6);
   var head = new Table();
   head.left().top();
-  var fullName = achievementName(item);
+  var fullName = (item[3] ? saText("Скрытое: ", "Приховане: ", "Hidden: ") : "") + achievementName(item);
   var headH = saLabel(head, done ? "[white]" : "[#c6d4df]", fullName, 0.72 * k, topTextW, 0, 2);
   var nameCut = saLastCut;
   if(rate != null){
@@ -1070,7 +1093,7 @@ function saCard(list, item, width){
 
   var h = topH;
   var fullDesc = achievementDescription(item);
-  h += saLabel(row, "[#aeb8c3]", fullDesc, 0.6 * k, inner, 4, 3);
+  h += saLabel(row, "[#c3ccd6]", fullDesc, 0.6 * k, inner, 4, 4);
   var descCut = saLastCut;
 
   var counter = achievementProgressText(id);
@@ -1100,10 +1123,13 @@ function saCard(list, item, width){
   saLog("card " + id + " end");
 }
 
-function saRenderList(list, filter, query, width){
-  list.clearChildren();
+// ---- Progressive list: only cards near the screen are built; scrolling builds the next ones. ----
+var SA_FIRST = 8;
+var saListState = null;
+
+function saListReset(list, filter, query, width, pane){
   var ordered = orderedAchievements();
-  var shown = 0;
+  var items = [];
   for(var i = 0; i < ordered.length; i++){
     var item = ordered[i];
     var done = !!progress[item[0]];
@@ -1111,34 +1137,59 @@ function saRenderList(list, filter, query, width){
     if(filter === "locked" && done) continue;
     if(query.length > 0 &&
       (achievementName(item) + " " + achievementDescription(item)).toLowerCase().indexOf(query) < 0) continue;
-    shown++;
-    if(shown <= saLimit) saCard(list, item, width);
+    items.push(item);
   }
-  if(shown > saLimit){
-    list.button(saText("Показать ещё", "Показати ще", "Show more") + " (" + (shown - saLimit) + ")", function(){
-      saLimit += SA_PORTION;
-      // Rebuild after the click is finished, not in the middle of it.
-      Core.app.post(run(function(){ saRenderList(list, filter, query, width); }));
-    }).size(width, 52).padTop(4).row();
+  list.clearChildren();
+  saListState = {list: list, items: items, shown: 0, width: width, pane: pane};
+  if(items.length === 0){
+    list.add("[#8f98a0]" + bundleText("sa.empty-search", "No matching achievements.") + "[]").pad(20).row();
+    return;
   }
-  saLog("list rendered, cards shown " + Math.min(shown, saLimit));
-  if(shown === 0) list.add("[#8f98a0]" + bundleText("sa.empty-search", "No matching achievements.") + "[]").pad(20).row();
+  saListMore(SA_FIRST);
+}
+
+function saListMore(count){
+  var st = saListState;
+  if(st == null) return;
+  var end = Math.min(st.items.length, st.shown + count);
+  while(st.shown < end){
+    try{ saCard(st.list, st.items[st.shown], st.width); }
+    catch(error){ writeDiagnosticLog("Card failed: " + st.items[st.shown][0], error); saLog("ERROR card: " + error); }
+    st.shown++;
+  }
+}
+
+// Runs every frame: builds more cards while the bottom of the built part is within 1.5 screens.
+function saListWatch(){
+  var st = saListState;
+  if(st == null || st.shown >= st.items.length) return;
+  try{
+    if(st.pane == null){ saListMore(6); return; }
+    var remaining = st.pane.getMaxY() - st.pane.getScrollY();
+    var visible = st.pane.getHeight();
+    if(!(visible > 0) || remaining < visible * 1.5) saListMore(4);
+  }catch(error){ saListMore(4); }
+}
+
+function saTrophyName(){
+  var percent = countUnlocked() * 100 / ACHIEVEMENTS.length;
+  if(percent >= 75) return saText("Золотой кубок", "Золотий кубок", "Gold trophy");
+  if(percent >= 50) return saText("Серебряный кубок", "Срібний кубок", "Silver trophy");
+  if(percent >= 25) return saText("Медный кубок", "Мідний кубок", "Copper trophy");
+  return "";
 }
 
 function openAchievementsSteam(){
   saOptions.fill = true;
   saOptions.glow = true;
   saOptions.icons = true;
-  saLimit = SA_PORTION;
   saStep("окно: старт");
   var dialog = new BaseDialog(bundleText("sa.menu", "Achievements"));
   try{ dialog.setFillParent(true); dialog.cont.margin(2); }catch(fillError){}
-  // Whole screen width, minus the dialog's own margins.
   var avail = saAvail();
-  var width = saClamp(avail - 24, 150, 4000);
   var kk = saK();
   var tabH = avail < 400 ? 32 : 38;
-  var trophySize = saClamp(Math.round(avail / 9), 30, 48);
+  var trophySize = saClamp(Math.round(avail / 9), 30, 56);
   var filter = "all";
   var query = "";
   var total = ACHIEVEMENTS.length;
@@ -1146,6 +1197,9 @@ function openAchievementsSteam(){
   var list = new Table();
   var page = new Table(saFill("1b2838"));
   page.margin(8);
+  var holder = new Table();
+  var paneRef = null;
+  var built = false;
 
   function part(name, fn){
     saLog("part " + name);
@@ -1155,60 +1209,83 @@ function openAchievementsSteam(){
     }
   }
 
-  part("header", function(){
-    var header = new Table(saFill("171a21"));
-    header.left();
-    header.margin(10);
-    header.image(achievementTrophyIcon()).size(trophySize).padRight(10);
-    var title = new Table();
-    title.left();
-    title.add("[white]Mindustry[]").left().get().setFontScale(0.8 * kk);
-    title.row();
-    title.add("[#c6d4df]" + unlocked + " / " + total + " (" + Math.floor(unlocked * 100 / total) + "%) " +
-      bundleText("sa.unlocked", "unlocked") + "[]").left().get().setFontScale(0.65 * kk);
-    title.row();
-    saBar(title, unlocked / total, Math.max(70, width - trophySize - 60), 8);
-    header.add(title).left().growX();
-    page.add(header).width(width - 16).padBottom(6).row();
-  });
+  // The real width of the scrolling area is only known after the first layout, so the page is built then.
+  function buildPage(width){
+    var inner = width - 16;
+    part("header", function(){
+      var header = new Table(saFill("171a21"));
+      header.left();
+      header.margin(10);
+      header.image(achievementTrophyIcon()).size(trophySize).padRight(10);
+      var title = new Table();
+      title.left();
+      title.add("[white]Mindustry[]").left().get().setFontScale(0.8 * kk);
+      title.row();
+      var cup = saTrophyName();
+      title.add("[#c6d4df]" + unlocked + " / " + total + " (" + Math.floor(unlocked * 100 / total) + "%) " +
+        bundleText("sa.unlocked", "unlocked") + (cup.length > 0 ? "  [#ffd45e]" + cup + "[]" : "") + "[]").left().get().setFontScale(0.65 * kk);
+      title.row();
+      saBar(title, unlocked / total, Math.max(70, inner - trophySize - 50), 8);
+      header.add(title).left().growX();
+      page.add(header).width(inner).padBottom(6).row();
+    });
 
-  part("tabs", function(){
-    var tabs = new Table();
-    var group = new ButtonGroup();
-    var keys = ["all", "unlocked", "locked"];
-    var names = [bundleText("sa.filter-all", "ALL"), bundleText("sa.filter-unlocked", "UNLOCKED"), bundleText("sa.filter-locked", "LOCKED")];
-    for(var i = 0; i < keys.length; i++){
-      (function(key, text){
-        tabs.button(text, Styles.flatTogglet, function(){
-          filter = key;
-          saLimit = SA_PORTION;
-          saRenderList(list, filter, query, width - 16);
-        }).group(group).checked(key === filter).size((width - 16) / 3, tabH);
-      })(keys[i], names[i]);
+    part("tabs", function(){
+      var tabs = new Table();
+      var group = new ButtonGroup();
+      var keys = ["all", "unlocked", "locked"];
+      var names = [bundleText("sa.filter-all", "ALL"), bundleText("sa.filter-unlocked", "UNLOCKED"), bundleText("sa.filter-locked", "LOCKED")];
+      for(var i = 0; i < keys.length; i++){
+        (function(key, text){
+          tabs.button(text, Styles.flatTogglet, function(){
+            filter = key;
+            saListReset(list, filter, query, inner, paneRef);
+          }).group(group).checked(key === filter).size(Math.floor(inner / 3), tabH);
+        })(keys[i], names[i]);
+      }
+      page.add(tabs).width(inner).row();
+    });
+
+    part("search", function(){
+      var search = new Table();
+      search.image(Icon.zoom).size(28).padRight(6);
+      search.field("", function(value){
+        query = String(value).toLowerCase().trim();
+        saListReset(list, filter, query, inner, paneRef);
+      }).width(Math.max(80, inner - 50));
+      page.add(search).width(inner).padTop(4).padBottom(8).row();
+    });
+
+    part("list", function(){
+      page.add(list).width(inner).top().row();
+      list.update(run(function(){ saListWatch(); }));
+      saListReset(list, filter, query, inner, paneRef);
+    });
+
+    holder.clearChildren();
+    holder.add(page).width(width).top();
+  }
+
+  function tryBuild(attempt){
+    if(built) return;
+    var w = 0;
+    try{ w = paneRef.getWidth(); }catch(e1){}
+    if(!(w > 120)){ try{ w = dialog.cont.getWidth(); }catch(e2){} }
+    if(!(w > 120)){
+      if(attempt < 6){ saLater(0.1, function(){ tryBuild(attempt + 1); }); return; }
+      w = avail - 60;
     }
-    page.add(tabs).width(width - 16).row();
-  });
-
-  part("search", function(){
-    var search = new Table();
-    search.image(Icon.zoom).size(28).padRight(6);
-    search.field("", function(value){
-      query = String(value).toLowerCase().trim();
-      saLimit = SA_PORTION;
-      saRenderList(list, filter, query, width - 16);
-    }).width(width - 70);
-    page.add(search).width(width - 16).padTop(4).padBottom(8).row();
-  });
-
-  part("list", function(){
-    page.add(list).width(width - 16).top().row();
-    saRenderList(list, filter, query, width - 16);
-  });
+    built = true;
+    saLog("pane width " + w);
+    buildPage(Math.max(150, w - 26));
+  }
 
   part("scroll pane", function(){
-    dialog.cont.pane(function(p){
-      p.add(page).width(width).top();
-    }).grow().scrollX(false);
+    var paneCell = dialog.cont.pane(function(p){
+      p.add(holder).top();
+    });
+    paneCell.grow().scrollX(false);
+    try{ paneRef = paneCell.get(); }catch(e){}
   });
 
   part("buttons", function(){
@@ -1224,9 +1301,10 @@ function openAchievementsSteam(){
     }).size(bw, bh);
   });
 
-  dialog.hidden(run(function(){ saStep("ЗАКРЫТО"); }));
+  dialog.hidden(run(function(){ saStep("ЗАКРЫТО"); saListState = null; }));
   saLog("calling dialog.show()");
   dialog.show();
+  saLater(0.1, function(){ tryBuild(0); });
   saLog("window shown");
 }
 
@@ -1381,7 +1459,7 @@ function installNativeAchievementConditions(){
       var blocks = Vars.content.blocks();
       for(var i = 0; i < blocks.size; i++){
         var block = blocks.get(i);
-        if(block == null || !block.isVanilla() || !block.isVisibleOn(planet) ||
+        if(block == null || !block.isVanilla() || !block.isOnPlanet(planet) ||
           block.buildVisibility != BuildVisibility.shown) continue;
         if(transportOnly){
           if(block.category == Category.distribution) out.push(block);
@@ -1663,10 +1741,10 @@ function installNativeAchievementConditions(){
           if(allBlocksBuilt(Planets.erekir)) unlock("erekir-mastery");
         }
         if(tile.build != null && block == Blocks.router &&
-          tile.build.proximity().contains(function(other){ return other.block == Blocks.router; })){
+          proxOf(tile.build).contains(function(other){ return other.block == Blocks.router; })){
           unlock("heresy");
         }
-        if(tile.build != null && ((Number(tile.build.attrsum) || 0) > 0 || (Number(tile.build.boost) || 0) > 0)){
+        if(tile.build != null && tile.build instanceof Packages.mindustry.world.blocks.production.AttributeCrafter.AttributeCrafterBuild && (Number(tile.build.attrsum) || 0) > 0){
           unlock("terrain-boost");
         }
         if(tile.build != null && block.category == Category.distribution &&
@@ -1868,7 +1946,7 @@ function installNativeAchievementConditions(){
           var items = Vars.content.items();
           for(var ii = 0; ii < items.size; ii++){
             var item = items.get(ii);
-            if(Vars.state.rules.hiddenBuildItems.contains(item)) continue;
+            if(!item.isOnPlanet(Vars.state.rules.sector.planet)) continue;
             if(core.items.get(item) < core.block.itemCapacity){ allFull = false; break; }
           }
           if(allFull){ unlock("collector"); break; }
