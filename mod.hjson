@@ -1,7 +1,7 @@
 name: steam-achievements
 displayName: "Steam Achievements"
 author: FFW
-description: "ru: Добавляет в Mindustry меню достижений в стиле Steam: 87 достижений, отслеживание прогресса, редкость, фильтры и поиск.\neng: Adds a Steam-style achievements menu to Mindustry with 87 achievements, progress tracking, rarity, filters and search.version: 0.1.2
+description: "ru: Добавляет в Mindustry меню достижений в стиле Steam: 87 достижений, отслеживание прогресса, редкость, фильтры и поиск.\neng: Adds a Steam-style achievements menu to Mindustry with 87 achievements, progress tracking, rarity, filters and search.version: 0.1.2"
 version: "1.0"
 minGameVersion: 146
 hidden: true
