@@ -265,6 +265,8 @@ function saveProgress(){
   }
 }
 
+var SA_T5 = {omura:1, reign:1, toxopid:1, eclipse:1, oct:1, corvus:1, conquer:1, collaris:1, disrupt:1};
+
 function achievementName(item){
   if(isRouterLanguage()) return routerize(item[1]);
   return bundleText("sa.achievement." + item[0] + ".name", item[1]);
@@ -1216,6 +1218,7 @@ function saListWatch(){
 
 function saTrophyName(){
   var percent = countUnlocked() * 100 / ACHIEVEMENTS.length;
+  if(percent >= 100) return saText("Платиновый кубок", "Платиновий кубок", "Platinum trophy");
   if(percent >= 75) return saText("Золотой кубок", "Золотий кубок", "Gold trophy");
   if(percent >= 50) return saText("Серебряный кубок", "Срібний кубок", "Silver trophy");
   return saText("Медный кубок", "Мідний кубок", "Copper trophy");
@@ -1384,7 +1387,7 @@ var achievementsTrophyColor = null;
 // Copper from 0%, silver from 50%, gold from 75%.
 function trophyColor(){
   var percent = countUnlocked() * 100 / ACHIEVEMENTS.length;
-  return percent >= 75 ? "ffd45e" : percent >= 50 ? "d5dde6" : "c9874b";
+  return percent >= 100 ? "8fe3ff" : percent >= 75 ? "ffd45e" : percent >= 50 ? "d5dde6" : "c9874b";
 }
 
 // Pixel cup with outline and light/shadow, 32x32.
@@ -1429,7 +1432,7 @@ function trophyRegion(hex){
 // Row of the three cups with their thresholds; reached ones are lit.
 function saTrophyRow(parent, size){
   var percent = countUnlocked() * 100 / ACHIEVEMENTS.length;
-  var tiers = [["c9874b", 0], ["d5dde6", 50], ["ffd45e", 75]];
+  var tiers = [["c9874b", 0], ["d5dde6", 50], ["ffd45e", 75], ["8fe3ff", 100]];
   var row = new Table();
   row.left();
   for(var i = 0; i < tiers.length; i++){
@@ -1789,9 +1792,9 @@ function installNativeAchievementConditions(){
 
   safeEvent(typeof UnitCreateEvent !== "undefined" ? UnitCreateEvent : null, function(event){
     try{
-      if(!campaign() || event == null || event.unit == null || !teamIsPlayer(event.unit.team)) return;
-      var t5 = [UnitTypes.omura, UnitTypes.reign, UnitTypes.toxopid, UnitTypes.eclipse, UnitTypes.oct, UnitTypes.corvus];
-      for(var i = 0; i < t5.length; i++) if(event.unit.type == t5[i]) unlock("escalation");
+      if(event == null || event.unit == null || !teamIsPlayer(event.unit.team)) return;
+      if(SA_T5[String(event.unit.type.name)]) unlock("escalation");
+      if(!campaign()) return;
       var types = builtUnitSet();
       if(!types[String(event.unit.type.name)]){
         types[String(event.unit.type.name)] = true;
@@ -1992,7 +1995,7 @@ function installNativeAchievementConditions(){
   try{
     Events.run(Trigger.update, function(){
       try{
-        if(!campaign() || Vars.player == null || Core.graphics.getFrameId() % 20 != 0) return;
+        if(Vars.state == null || !Vars.state.isGame() || Vars.player == null || Core.graphics.getFrameId() % 20 != 0) return;
         var team = Vars.player.team();
         var changed = false;
         var active = Groups.unit.count(function(unit){ return unit.team == team; });
@@ -2001,6 +2004,12 @@ function installNativeAchievementConditions(){
           changed = true;
         }
         if(stats().maxActiveUnits >= 100) unlock("swarm");
+
+        if(!progress["escalation"]){
+          Groups.unit.each(function(unit){
+            try{ if(unit.team == team && SA_T5[String(unit.type.name)]) unlock("escalation"); }catch(e){}
+          });
+        }
 
         var polyCount = Groups.unit.count(function(unit){ return unit.type == UnitTypes.poly && unit.team == team; });
         if(polyCount > (stats().maxPolyUnits || 0)){
@@ -2021,7 +2030,7 @@ function installNativeAchievementConditions(){
           unlock("airborne");
         }
 
-        for(var ci = 0; ci < team.cores().size; ci++){
+        for(var ci = 0; campaign() && Vars.state.rules.sector != null && ci < team.cores().size; ci++){
           var core = team.cores().get(ci);
           var allFull = true;
           var items = Vars.content.items();
@@ -2035,21 +2044,21 @@ function installNativeAchievementConditions(){
 
         Groups.powerGraph.each(function(entity){
           var graph = entity.graph();
-          if(graph == null || graph.all.size <= 1 || !graph.hasPowerBalanceSamples()) return;
+          if(graph == null || graph.all.size < 1) return;
           if(graph.all.first().team != team) return;
-          var balance = graph.getPowerBalance() * 60;
+          var balance = graph.hasPowerBalanceSamples() ? graph.getPowerBalance() * 60 : 0;
           var oldMin = stats().minPowerBalance == null ? 0 : stats().minPowerBalance;
           var oldMax = stats().maxPowerBalance || 0;
           if(balance < oldMin){ stats().minPowerBalance = balance; changed = true; }
           if(balance > oldMax){ stats().maxPowerBalance = balance; changed = true; }
-          var stored = graph.getBatteryStored();
+          var stored = Math.max(graph.getBatteryStored(), graph.getLastPowerStored());
           if(stored > (stats().maxBatteryStored || 0)){
             stats().maxBatteryStored = stored;
             changed = true;
           }
           if(balance < -10000) unlock("blackout");
           if(balance > 100000) unlock("power-surge");
-          if(stored > 1000000) unlock("high-capacity");
+          if(stored >= 1000000) unlock("high-capacity");
         });
         if(changed) saveProgress();
 
