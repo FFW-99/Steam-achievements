@@ -2,6 +2,7 @@
 // Progress is stored locally. Each event hook is registered independently.
 
 // Mindustry does not expose these events to mod scripts by name.
+var BlockFlag = Packages.mindustry.world.meta.BlockFlag;
 var UnitBulletDestroyEvent = Packages.mindustry.game.EventType.UnitBulletDestroyEvent;
 var BuildingBulletDestroyEvent = Packages.mindustry.game.EventType.BuildingBulletDestroyEvent;
 var PayloadDropEvent = Packages.mindustry.game.EventType.PayloadDropEvent;
@@ -2079,6 +2080,36 @@ function installNativeAchievementConditions(){
       }catch(error){ print("[Steam Achievements] Live condition scan: " + error); }
     });
   }catch(updateError){ print("[Steam Achievements] Could not register live condition scan: " + updateError); }
+
+  // Independent power check through the block indexer (does not depend on the power graph entity group).
+  try{
+    var powerErrorShown = false;
+    Events.run(Trigger.update, function(){
+      try{
+        if(Vars.state == null || !Vars.state.isGame() || Vars.player == null || Core.graphics.getFrameId() % 30 != 7) return;
+        if(progress["high-capacity"] && progress["power-surge"]) return;
+        var team = Vars.player.team();
+        var seen = {};
+        var check = function(build){
+          if(build == null || build.power == null || build.power.graph == null) return;
+          var graph = build.power.graph;
+          var key = String(graph.hashCode());
+          if(seen[key]) return;
+          seen[key] = true;
+          var stored = Math.max(graph.getBatteryStored(), graph.getLastPowerStored());
+          if(stored >= 990000) unlock("high-capacity");
+          var balance = Math.max(graph.getPowerBalance() * 60, (graph.getLastPowerProduced() - graph.getLastPowerNeeded()) * 60);
+          if(balance >= 99000) unlock("power-surge");
+        };
+        var batteries = Vars.indexer.getFlagged(team, BlockFlag.battery);
+        for(var bi = 0; bi < batteries.size; bi++) check(batteries.get(bi));
+        var generators = Vars.indexer.getFlagged(team, BlockFlag.generator);
+        for(var gi = 0; gi < generators.size; gi++) check(generators.get(gi));
+      }catch(error){
+        if(!powerErrorShown){ powerErrorShown = true; print("[Steam Achievements] Power scan: " + error); }
+      }
+    });
+  }catch(powerHookError){}
 
   // The game checks the initial launch loadout after the new world is ready.
   try{
