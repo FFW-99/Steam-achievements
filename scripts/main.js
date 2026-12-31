@@ -1739,6 +1739,7 @@ function installNativeAchievementConditions(){
         if(event.unit.type == UnitTypes.eclipse && ownerName === "duo") unlock("against-all-odds");
         if(ownerName.indexOf("mass-driver") >= 0) unlock("lethal-payload");
       }
+      try{ if(String(event.bullet.type.getClass().getSimpleName()) === "MassDriverBolt") unlock("lethal-payload"); }catch(ignore2){}
     }catch(error){ print("[Steam Achievements] Bullet kill conditions: " + error); }
   }, "UnitBulletDestroyEventNative");
 
@@ -1829,6 +1830,9 @@ function installNativeAchievementConditions(){
           unlock("heresy");
         }
         if(tile.build != null && tile.build instanceof Packages.mindustry.world.blocks.production.AttributeCrafter.AttributeCrafterBuild && (Number(tile.build.attrsum) || 0) > 0){
+          unlock("terrain-boost");
+        }
+        if(tile.build != null && tile.build instanceof Packages.mindustry.world.blocks.production.SolidPump.SolidPumpBuild && (Number(tile.build.boost) || 0) > 0){
           unlock("terrain-boost");
         }
         if(tile.build != null && block.category == Category.distribution &&
@@ -2107,7 +2111,7 @@ function installEventHooks(){
   var triggerAchievements = [
     ["openWiki", "scholar"], ["openConsole", "hackerman"],
     ["importMod", "modified"], ["enablePixelation", "classic-mode"],
-    ["unitCommandAttack", "direct-assault"],
+    ["unitCommandAttack", "direct-assault"], ["unitCommandBoost", "airborne"],
     ["turretCool", "efficiency"], ["forceProjectorBreak", "shields-down"],
     ["shockwaveTowerUse", "neutralized"], ["neoplasmReact", "outbreak"],
     ["exclusionDeath", "listened"], ["suicideBomb", "kamikaze"],
@@ -2120,7 +2124,7 @@ function installEventHooks(){
         var trigger = Trigger[triggerName];
         if(trigger != null) Events.run(trigger, function(){
           var campaignOnly = [
-            "direct-assault","efficiency","shields-down","neutralized","outbreak",
+            "direct-assault","airborne","efficiency","shields-down","neutralized","outbreak",
             "kamikaze","incinerate","ignition","bad-idea","spectacular-disaster"
           ];
           if(campaignOnly.indexOf(achievementId) >= 0 &&
