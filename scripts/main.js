@@ -2047,6 +2047,7 @@ function installNativeAchievementConditions(){
           if(graph == null || graph.all.size < 1) return;
           if(graph.all.first().team != team) return;
           var balance = graph.hasPowerBalanceSamples() ? graph.getPowerBalance() * 60 : 0;
+          try{ balance = Math.max(balance, (graph.getLastPowerProduced() - graph.getLastPowerNeeded()) * 60); }catch(e){}
           var oldMin = stats().minPowerBalance == null ? 0 : stats().minPowerBalance;
           var oldMax = stats().maxPowerBalance || 0;
           if(balance < oldMin){ stats().minPowerBalance = balance; changed = true; }
@@ -2057,8 +2058,8 @@ function installNativeAchievementConditions(){
             changed = true;
           }
           if(balance < -10000) unlock("blackout");
-          if(balance > 100000) unlock("power-surge");
-          if(stored >= 1000000) unlock("high-capacity");
+          if(balance >= 99000) unlock("power-surge");
+          if(stored >= 990000) unlock("high-capacity");
         });
         if(changed) saveProgress();
 
